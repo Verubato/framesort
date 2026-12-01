@@ -695,6 +695,22 @@ local function UngroupedOffset(container, spacing)
 end
 
 ---@param container FrameContainer
+---@param sorted boolean
+local function RunPostSort(container, sorted)
+    if not container.PostSort then
+        return
+    end
+
+    if sorted then
+        container:PostSort()
+    elseif container.PostSortInCombat then
+        -- an in-combat layout change may have left work for PostSort even though the frames are already in place
+        fsLog:Debug("Running PostSort for container %s although nothing moved.", (container.Frame and container.Frame.GetName and container.Frame:GetName()) or "nil")
+        container:PostSort()
+    end
+end
+
+---@param container FrameContainer
 ---@return boolean sorted, table[] frames the sorted frames
 local function TrySortContainer(container)
     if container.LayoutType == fsFrame.LayoutType.NameList then
@@ -712,10 +728,12 @@ local function TrySortContainer(container)
     if #frames == 0 then
         local containerName = (container.Frame and container.Frame.GetName and container.Frame:GetName()) or "nil"
         fsLog:Debug("Container %s has no frames to sort.", containerName)
+        RunPostSort(container, false)
         return false, frames
     end
 
     if #frames <= 1 then
+        RunPostSort(container, false)
         return false, frames
     end
 
@@ -770,13 +788,7 @@ local function TrySortContainer(container)
         return false, frames
     end
 
-    if sorted and container.PostSort then
-        container:PostSort()
-    elseif container.PostSortInCombat and container.PostSort then
-        -- an in-combat layout change may have left work for PostSort even though the frames are already in place
-        fsLog:Debug("Running PostSort for container %s although nothing moved.", (container.Frame and container.Frame.GetName and container.Frame:GetName()) or "nil")
-        container:PostSort()
-    end
+    RunPostSort(container, sorted)
 
     return sorted, frames
 end

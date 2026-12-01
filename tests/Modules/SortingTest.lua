@@ -502,4 +502,43 @@ function M:test_post_sort_in_combat_container_runs_post_sort_when_nothing_moved(
     assertEquals(postSorted, 1)
 end
 
+function M:test_post_sort_in_combat_container_runs_post_sort_with_one_or_no_frames()
+    setPartyLayoutType(fsFrame.LayoutType.Hard)
+
+    local config = addon.DB.Options.Sorting.World
+    config.Enabled = true
+    config.PlayerSortMode = "Top"
+    config.GroupSortMode = "Group"
+    config.Reverse = false
+
+    local party = fsFrame:GetContainer(provider, fsFrame.ContainerType.Party)
+    assert(party)
+
+    local postSorted = 0
+    party.PostSortInCombat = true
+    party.PostSort = function()
+        postSorted = postSorted + 1
+    end
+
+    local notified = 0
+    fsSort:RegisterPostSortCallback(function()
+        notified = notified + 1
+    end)
+
+    local frames = { player }
+    party.Frames = function()
+        return frames
+    end
+
+    fsSort:Run()
+    assertEquals(postSorted, 1)
+
+    frames = {}
+    fsSort:Run()
+    assertEquals(postSorted, 2)
+
+    -- nothing moved, so third party callbacks must stay quiet
+    assertEquals(notified, 0)
+end
+
 return M

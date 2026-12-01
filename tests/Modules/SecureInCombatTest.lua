@@ -182,6 +182,85 @@ function M:test_in_combat_post_sort_runs_only_for_opted_in_containers()
     assertEquals(raidPostSorted, 0)
 end
 
+function M:test_in_combat_post_sort_runs_when_nothing_moved()
+    local frameMock = require("TestHarness.FrameMock")
+    local snippets = {}
+    local original = rawget(frameMock, "SetAttributeNoHandler")
+
+    -- the mock frame ignores this call, so record the snippets as a fresh addon loads them
+    frameMock.SetAttributeNoHandler = function(_, name, value)
+        snippets[name] = value
+    end
+
+    local ok, err = pcall(function()
+        require("TestHarness.AddonFactory"):Create().Modules:Init()
+    end)
+    frameMock.SetAttributeNoHandler = original
+    assert(ok, err)
+
+    assert(snippets.Init and snippets.TrySort)
+
+    local calls = {}
+    local run = {
+        RunAttribute = function(_, name)
+            -- every container comes back unsorted, as when the only change is a frame leaving
+            return name == "InCombat"
+        end,
+        CallMethod = function(_, name, ...)
+            calls[#calls + 1] = { Name = name, Args = { ... } }
+        end,
+        GetAttribute = function(_, name)
+            return name == "FriendlySortEnabled" or name == "LoadedUnits" or name == "ProviderTestEnabled"
+        end,
+    }
+
+    local containerFrame = {
+        IsProtected = function()
+            return true
+        end,
+        IsVisible = function()
+            return true
+        end,
+    }
+
+    local env = setmetatable({
+        self = run,
+        newtable = function()
+            return {}
+        end,
+        format = string.format,
+    }, { __index = _G })
+
+    local function execute(snippet)
+        local chunk = assert(loadstring(snippet))
+        setfenv(chunk, env)
+        return chunk()
+    end
+
+    execute(snippets.Init)
+    env.Providers.Test = {
+        Name = "Test",
+        Containers = {
+            { Frame = containerFrame, Type = env.ContainerType.Party, Index = 1, PostSortInCombat = true },
+            { Frame = containerFrame, Type = env.ContainerType.Raid, Index = 2, PostSortInCombat = false },
+        },
+    }
+
+    local sorted = execute(snippets.TrySort)
+
+    local postSorts = {}
+    for _, call in ipairs(calls) do
+        assert(call.Name ~= "NotifySorted")
+
+        if call.Name == "PostSort" then
+            postSorts[#postSorts + 1] = call.Args
+        end
+    end
+
+    assertEquals(sorted, false)
+    assertEquals(postSorts, { { "Test", 1 } })
+end
+
 function M:test_party_post_sort_anchors_the_border_in_combat()
     local frameMock = require("TestHarness.FrameMock")
     local fsFrame = addon.WoW.Frame

@@ -1774,7 +1774,8 @@ secureMethods["TrySort"] = [[
         local message = format("In-combat sort for %s took %sms, result: %s.", Provider and Provider.Name or "nil", "%f", providerSorted and "sorted" or "not sorted")
         run:CallMethod("StopTimer", "TrySortContainer", message)
 
-        if providerSorted and Container and Container.PostSortInCombat and Provider and Provider.Name then
+        -- a frame can leave mid-fight without anything else moving, which still leaves PostSort work to do
+        if Container and Container.PostSortInCombat and Provider and Provider.Name then
             run:CallMethod("PostSort", Provider.Name, Container.Index)
         end
         Provider = nil
