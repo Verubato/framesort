@@ -12,7 +12,7 @@ local LibStub = LibStub
 fsConfig.VerticalSpacing = 12
 fsConfig.HorizontalSpacing = 50
 fsConfig.TextMaxWidth = 600
-fsConfig.DiscordUrl = "https://discord.gg/bF3XkyuU3E"
+fsConfig.DiscordUrl = "https://discord.gg/RVx8auKZcH"
 
 local function AddCategory(panel)
     if wow.Settings then
