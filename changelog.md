@@ -1,5 +1,9 @@
 # Changelog
 
+## 7.20.4
+
+Fixed the border around Blizzard party frames being left in the wrong place after frames were sorted in combat, or after a group member or pet left mid-fight.
+
 ## 7.20.3
 
 Added logging to help track down the Blizzard party frame border going missing. If it happens to you, turn on logging and send us the log.
