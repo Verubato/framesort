@@ -1,5 +1,9 @@
 # Changelog
 
+## 7.20.5
+
+Updated for patch 12.1.7.
+
 ## 7.20.4
 
 Fixed the border around Blizzard party frames being left in the wrong place after frames were sorted in combat, or after a group member or pet left mid-fight.
