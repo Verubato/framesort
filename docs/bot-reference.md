@@ -31,7 +31,7 @@ where they want it (top, middle, bottom, or hidden). Around that core it provide
 
 | Fact | Value |
 | --- | --- |
-| Addon version | 7.20.3 |
+| Addon version | 7.20.4 |
 | Author | Verz |
 | Interface versions (TOC) | 120105, 120100, 16001, 120007, 50504, 40402, 38002, 38001, 30405, 30300, 20506, 11509 (retail, MoP classic, Cata classic, wrath, TBC, and classic era clients) |
 | Saved variables | `FrameSortDB` |
@@ -539,11 +539,12 @@ says these are normal and can be ignored. If the errors bother you, use Secure m
 Otherwise capture them and report on Discord/GitHub, ideally with the Log panel's
 "Copy Log" output (enable logging first).
 
-**"The border around my Blizzard party frames disappeared."**
+**"The border around my Blizzard party frames disappeared or is in the wrong place."**
 
-This is a known issue under investigation. Ask the player to enable logging on the
-Log panel, wait for the border to go missing again, then send the "Copy Log" output
-on Discord/GitHub along with their FrameSort sorting settings.
+7.20.4 re-anchors the border after in-combat sorts and when a member or pet leaves
+mid-fight, so ask the player to update first. If it still happens, ask them to enable
+logging on the Log panel, wait for it again, then send the "Copy Log" output on
+Discord/GitHub along with their FrameSort sorting settings.
 
 **"My keybind stopped working / targets the wrong player."**
 
