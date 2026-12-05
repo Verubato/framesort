@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.21.0
+
+* New option to close the enemy roles window once every enemy has a role.
+* The enemy roles window options now live at the bottom of the window.
+
 ## 7.20.5
 
 Updated for patch 12.1.7.
