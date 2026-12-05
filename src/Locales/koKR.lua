@@ -52,7 +52,9 @@ L["Click a lit role again to clear it. Click a dimmed one to confirm it."] = "�
 L["Frames update when combat ends."] = "프레임은 전투가 끝나면 갱신됩니다."
 L["Clear"] = "지우기"
 L["Show the enemy roles window at the start of each arena round"] = "투기장 라운드가 시작될 때마다 적 역할 창 표시"
-L["Also pick enemy specs (used by other addons)"] = "적 전문화도 선택 (다른 애드온에서 사용)"
+L["Open at the start of each round"] = "라운드 시작 시마다 열기"
+L["Close once every enemy has a role"] = "모든 적의 역할이 정해지면 닫기"
+L["Also pick specs (for other addons)"] = "전문화도 선택 (다른 애드온용)"
 L["Open enemy roles window"] = "적 역할 창 열기"
 L["From 12.1.5 onwards addons can't read enemy specs, so we've implemented a manual workaround."] = "12.1.5 이후로 애드온은 적 전문화를 읽을 수 없으므로, 수동 우회 방법을 구현했습니다."
 

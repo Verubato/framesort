@@ -52,7 +52,9 @@ L["Click a lit role again to clear it. Click a dimmed one to confirm it."] = "Cl
 L["Frames update when combat ends."] = "Os quadros são atualizados quando o combate termina."
 L["Clear"] = "Limpar"
 L["Show the enemy roles window at the start of each arena round"] = "Mostrar a janela de funções inimigas no início de cada rodada de arena"
-L["Also pick enemy specs (used by other addons)"] = "Escolher também as especializações inimigas (usadas por outros addons)"
+L["Open at the start of each round"] = "Abrir no início de cada rodada"
+L["Close once every enemy has a role"] = "Fechar quando todos tiverem uma função"
+L["Also pick specs (for other addons)"] = "Escolher especializações (para addons)"
 L["Open enemy roles window"] = "Abrir janela de funções inimigas"
 L["From 12.1.5 onwards addons can't read enemy specs, so we've implemented a manual workaround."] = "A partir da 12.1.5, os addons não conseguem ler as especializações inimigas, então implementamos uma solução alternativa manual."
 

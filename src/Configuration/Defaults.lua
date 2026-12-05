@@ -17,7 +17,7 @@ fsConfig.DbDefaults = {
 
     ---@class Options
     Options = {
-        Version = 28,
+        Version = 29,
         Locale = "",
         Sorting = {
             Ordering = {
@@ -105,6 +105,7 @@ fsConfig.DbDefaults = {
         EnemyAssignments = {
             PopupEnabled = false,
             SpecPickerEnabled = false,
+            AutoCloseEnabled = false,
         },
     },
 }

@@ -53,7 +53,9 @@ L["Click a lit role again to clear it. Click a dimmed one to confirm it."] = "Н
 L["Frames update when combat ends."] = "Рамки обновятся после боя."
 L["Clear"] = "Сбросить"
 L["Show the enemy roles window at the start of each arena round"] = "Показывать окно ролей врагов в начале каждого раунда арены"
-L["Also pick enemy specs (used by other addons)"] = "Также выбирать специализации врагов (используются другими аддонами)"
+L["Open at the start of each round"] = "Открывать в начале каждого раунда"
+L["Close once every enemy has a role"] = "Закрывать, когда у всех есть роль"
+L["Also pick specs (for other addons)"] = "Выбирать специализации (для аддонов)"
 L["Open enemy roles window"] = "Открыть окно ролей врагов"
 L["From 12.1.5 onwards addons can't read enemy specs, so we've implemented a manual workaround."] = "Начиная с 12.1.5 аддоны не могут определять специализации врагов, поэтому мы реализовали ручной обходной путь."
 

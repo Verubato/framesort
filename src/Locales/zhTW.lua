@@ -52,7 +52,9 @@ L["Click a lit role again to clear it. Click a dimmed one to confirm it."] = "�
 L["Frames update when combat ends."] = "戰鬥結束後框架會更新。"
 L["Clear"] = "清除"
 L["Show the enemy roles window at the start of each arena round"] = "每回合競技場開始時顯示敵方職責視窗"
-L["Also pick enemy specs (used by other addons)"] = "同時選擇敵方專精（供其他插件使用）"
+L["Open at the start of each round"] = "每回合開始時開啟"
+L["Close once every enemy has a role"] = "所有敵人都有職責後關閉"
+L["Also pick specs (for other addons)"] = "同時選擇專精（供其他插件使用）"
 L["Open enemy roles window"] = "開啟敵方職責視窗"
 L["From 12.1.5 onwards addons can't read enemy specs, so we've implemented a manual workaround."] = "從 12.1.5 起，插件無法讀取敵方專精，因此我們實作了手動替代方案。"
 

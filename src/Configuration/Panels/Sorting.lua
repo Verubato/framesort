@@ -326,18 +326,8 @@ local function BuildEnemyRoles(panel, anchor)
         fsConfig:NotifyChanged()
     end)
 
-    local specPicker = wow.CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    specPicker:SetPoint("TOPLEFT", popup, "BOTTOMLEFT", 0, -verticalSpacing / 2)
-    specPicker.Text:SetText(" " .. L["Also pick enemy specs (used by other addons)"])
-    specPicker:SetChecked(options.SpecPickerEnabled)
-
-    specPicker:SetScript("OnClick", function()
-        options.SpecPickerEnabled = specPicker:GetChecked()
-        fsConfig:NotifyChanged()
-    end)
-
     local open = wow.CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
-    open:SetPoint("TOPLEFT", specPicker, "BOTTOMLEFT", 4, -verticalSpacing / 2)
+    open:SetPoint("TOPLEFT", popup, "BOTTOMLEFT", 4, -verticalSpacing / 2)
     open:SetWidth(200)
     open:SetText(L["Open enemy roles window"])
     open:SetScript("OnClick", function()
@@ -349,16 +339,13 @@ local function BuildEnemyRoles(panel, anchor)
 
     local function refresh()
         popup:SetChecked(options.PopupEnabled)
-        specPicker:SetChecked(options.SpecPickerEnabled)
 
         if M:ShowsEnemyRolesOptions() then
             popup:Show()
-            specPicker:Show()
             open:Show()
             dynamicAnchor:SetPoint("TOPLEFT", open, "BOTTOMLEFT", 0, 0)
         else
             popup:Hide()
-            specPicker:Hide()
             open:Hide()
             dynamicAnchor:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, 0)
         end

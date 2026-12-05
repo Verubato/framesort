@@ -7,7 +7,6 @@ local M = {}
 local enemyArenaLabel = "Enemy Arena (see addons panel for supported addons)"
 local popupLabel = "Show the enemy roles window at the start of each arena round"
 local noteLabel = "From 12.1.5 onwards addons can't read enemy specs, so we've implemented a manual workaround."
-local specPickerLabel = "Also pick enemy specs (used by other addons)"
 
 local function setBuild(build)
     wow.GetBuildInfo = function()
@@ -53,18 +52,6 @@ local function popupVisible()
     for _, frame in ipairs(wow.State.Frames) do
         if frame.Type == "CheckButton" and frame.State.Text == text then
             return frame:IsVisible()
-        end
-    end
-
-    return nil
-end
-
-local function specPickerCheckbox()
-    local text = " " .. addon.Locale.Current[specPickerLabel]
-
-    for _, frame in ipairs(wow.State.Frames) do
-        if frame.Type == "CheckButton" and frame.State.Text == text then
-            return frame
         end
     end
 
@@ -162,61 +149,6 @@ function M:test_the_popup_option_is_never_created_on_12_1_0()
     build()
 
     assertEquals(popupVisible(), nil)
-end
-
-function M:test_the_spec_picker_option_shows_while_enemy_arena_sorting_is_on()
-    setBuild(120105)
-    addon.DB.Options.Sorting.EnemyArena.Enabled = true
-
-    build()
-
-    assertEquals(specPickerCheckbox():IsVisible(), true)
-end
-
-function M:test_the_spec_picker_option_follows_enemy_arena_sorting()
-    setBuild(120105)
-    addon.DB.Options.Sorting.EnemyArena.Enabled = true
-    build()
-
-    addon.DB.Options.Sorting.EnemyArena.Enabled = false
-    addon.Configuration:NotifyChanged()
-    assertEquals(specPickerCheckbox():IsVisible(), false)
-
-    addon.DB.Options.Sorting.EnemyArena.Enabled = true
-    addon.Configuration:NotifyChanged()
-    assertEquals(specPickerCheckbox():IsVisible(), true)
-end
-
-function M:test_the_spec_picker_option_is_never_created_on_12_1_0()
-    setBuild(120100)
-    addon.DB.Options.Sorting.EnemyArena.Enabled = true
-
-    build()
-
-    assertEquals(specPickerCheckbox(), nil)
-end
-
-function M:test_clicking_the_spec_picker_option_saves_it_and_notifies()
-    setBuild(120105)
-    addon.DB.Options.Sorting.EnemyArena.Enabled = true
-    build()
-    local notified = 0
-    addon.Configuration:RegisterConfigurationChangedCallback(function()
-        notified = notified + 1
-    end)
-    local checkbox = specPickerCheckbox()
-    checkbox.GetChecked = function()
-        return true
-    end
-
-    for _, hook in ipairs(checkbox.State.ScriptHooks) do
-        if hook.Event == "OnClick" then
-            hook.Callback()
-        end
-    end
-
-    assertEquals(addon.DB.Options.EnemyAssignments.SpecPickerEnabled, true)
-    assertEquals(notified, 1)
 end
 
 function M:test_the_open_button_follows_enemy_arena_sorting()

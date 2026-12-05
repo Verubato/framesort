@@ -140,12 +140,20 @@ marks reset, the enemy frames are laid out in arena order, so frames and macros 
 only applies once a mark exists. Marks reset at the end of every round and on reload. A mark made in combat is stored at once, but frames, macros, and
 keybindings only update when combat ends. The window says so while you are in combat.
 
-The window opens at the start of each arena round when "Show the enemy roles window at the
-start of each arena round" is ticked. That checkbox sits under the Enemy Arena row on the
-Sorting panel and at the bottom of the window. It starts ticked only for users who already had
-Enemy Arena sorting enabled. The note, the checkbox, and the open button on the Sorting panel
-hide while Enemy Arena is unticked. The window stays open after you mark every enemy, and closes when
-the round ends or you leave the arena. Escape, the close button, `/fs enemies`, and the "Show or
+The window opens at the start of each arena round when this option is ticked. It is "Show the
+enemy roles window at the start of each arena round" under the Enemy Arena row on the Sorting
+panel, and "Open at the start of each round" at the bottom of the window. Both save the same
+setting. It starts ticked only for users who already had Enemy Arena sorting enabled. The note,
+the checkbox, and the open button on the Sorting panel hide while Enemy Arena is unticked.
+
+The bottom of the window has two more checkboxes, both off by default and found only there.
+"Close once every enemy has a role" closes the window as soon as the last enemy gets a role, so
+one click on the healer is enough when it fills the rest as dps. It only fires when that click
+completes the team, so correcting a role on a finished team leaves the window open. It never
+fires while the spec dropdown is showing, and the checkbox is greyed out then, because spec
+picks follow the roles. "Also pick specs (for other addons)" shows the spec dropdown on every
+row. Without auto close the window stays open after you mark every enemy. It closes when the
+round ends or you leave the arena. Escape, the close button, `/fs enemies`, and the "Show or
 hide the enemy roles window" keybinding work at any time, including in combat. `/fs test` opens a
 preview of the window with dummy enemies, and marks made there never touch the real marks. The
 "Open enemy roles window" button on the Sorting panel, under the popup option, opens the real
@@ -459,7 +467,8 @@ the name is recorded, and false (with a logged error) if `addonName` is not a no
 string. Repeat calls with the same name change nothing. It is safe to call at any time,
 including at load, and on clients without the window it only records the name. The
 request lasts until the UI reloads, so call it on every load. The user can also turn the
-dropdown on for everyone with the "Also pick enemy specs" option.
+dropdown on for everyone with the "Also pick specs (for other addons)" checkbox at the bottom of
+the enemy roles window.
 
 Examples (shown on the addon's Api panel):
 

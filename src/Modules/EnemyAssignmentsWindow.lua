@@ -40,12 +40,16 @@ local minInnerWidth = 300
 -- the checkbox art has a few pixels of empty border
 local checkboxInset = 4
 
-local footerHeight = spacing + clearHeight + checkboxInset + checkboxHeight + padding - checkboxInset
+-- the popup, auto close, and spec picker checkboxes stack in the footer
+local optionCount = 3
+
+local footerHeight = spacing + clearHeight + checkboxInset + checkboxHeight * optionCount + padding - checkboxInset
 
 -- the dropdown value that means no spec is picked
 local noSpec = 0
 
 local unlitAlpha = 0.35
+local disabledAlpha = 0.5
 local filledAlpha = 0.6
 local roleTexture = "Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES"
 
@@ -312,6 +316,20 @@ function previewStore:IsFilled(slot)
     return entry ~= nil and entry.Filled == true
 end
 
+function previewStore:IsComplete(count)
+    if not count or count <= 0 then
+        return false
+    end
+
+    for i = 1, count do
+        if not preview[i] then
+            return false
+        end
+    end
+
+    return true
+end
+
 function previewStore:Set(slot, role, specId)
     if specId then
         role = fsEnemyAssignments:RoleForSpec(specId)
@@ -491,6 +509,28 @@ local function SetClosesOnEscape(frame, closes)
     end
 end
 
+---Adds a footer checkbox that saves to an option key, with row 0 at the bottom.
+local function BuildOption(frame, row, label, key)
+    local checkbox = wow.CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
+    checkbox:SetSize(checkboxHeight, checkboxHeight)
+    checkbox:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", padding - checkboxInset, padding - checkboxInset + row * checkboxHeight)
+    checkbox.Text:SetText(" " .. label)
+
+    -- the rows sit flush, so a long translation truncates rather than running into its neighbour
+    checkbox.Text:SetWordWrap(false)
+    checkbox.Key = key
+    checkbox:SetScript("OnClick", function()
+        local options = OptionsTable()
+
+        if options then
+            options[key] = checkbox:GetChecked()
+            fsConfig:NotifyChanged()
+        end
+    end)
+
+    return checkbox
+end
+
 local function Build()
     hasSpecDisplay = SpecDisplay() ~= nil
 
@@ -566,31 +606,22 @@ local function Build()
     usedBy:SetWordWrap(false)
     frame.UsedBy = usedBy
 
-    local popup = wow.CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
-    popup:SetSize(checkboxHeight, checkboxHeight)
-    popup:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", padding - checkboxInset, padding - checkboxInset)
-    popup.Text:SetText(" " .. L["Show the enemy roles window at the start of each arena round"])
-    popup:SetScript("OnClick", function()
-        local options = OptionsTable()
+    frame.Popup = BuildOption(frame, 2, L["Open at the start of each round"], "PopupEnabled")
+    frame.AutoClose = BuildOption(frame, 1, L["Close once every enemy has a role"], "AutoCloseEnabled")
+    frame.SpecPicker = BuildOption(frame, 0, L["Also pick specs (for other addons)"], "SpecPickerEnabled")
+    frame.Options = { frame.Popup, frame.AutoClose, frame.SpecPicker }
 
-        if options then
-            options.PopupEnabled = popup:GetChecked()
-            fsConfig:NotifyChanged()
-        end
-    end)
-    frame.Popup = popup
-
-    -- sits on the line above the checkbox so a long label cannot run into it
+    -- sits on the line above the checkboxes so a long label cannot run into it
     local clear = wow.CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     clear:SetSize(clearWidth, clearHeight)
-    clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -padding, padding + checkboxHeight)
+    clear:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -padding, padding + checkboxHeight * optionCount)
     clear:SetText(L["Clear"])
     clear:SetScript("OnClick", function()
         M:OnClear()
     end)
 
     local combatNote = frame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-    combatNote:SetPoint("LEFT", frame, "BOTTOMLEFT", padding, padding + checkboxHeight + clearHeight / 2)
+    combatNote:SetPoint("LEFT", frame, "BOTTOMLEFT", padding, padding + checkboxHeight * optionCount + clearHeight / 2)
     combatNote:SetJustifyH("LEFT")
     combatNote:SetWordWrap(true)
     combatNote:SetMaxLines(2)
@@ -740,6 +771,7 @@ end
 ---@param role string
 function M:OnRoleClick(slot, role)
     local store = Store()
+    local wasMarked = store:IsComplete(M:RowCount())
 
     if store:Role(slot) ~= role then
         store:Set(slot, role)
@@ -750,6 +782,22 @@ function M:OnRoleClick(slot, role)
         M:Refresh()
     else
         store:Set(slot, nil)
+    end
+
+    local options = OptionsTable()
+
+    if not options or not options.AutoCloseEnabled then
+        return
+    end
+
+    -- spec picks follow the roles, so the window stays up for them
+    if ShowsSpecPicker() then
+        return
+    end
+
+    -- a later correction on a finished team keeps the window open
+    if not wasMarked and store:IsComplete(M:RowCount()) then
+        M:Hide()
     end
 end
 
@@ -808,8 +856,16 @@ function M:Refresh(inCombat)
     -- stops short of the clear button so a long translation wraps instead of running under it
     window.CombatNote:SetWidth(innerWidth - clearWidth - spacing)
 
-    -- the label wraps instead of running past the narrower window
-    window.Popup.Text:SetWidth(innerWidth - checkboxHeight)
+    local options = OptionsTable()
+
+    for _, checkbox in ipairs(window.Options) do
+        checkbox.Text:SetWidth(innerWidth - checkboxHeight)
+        checkbox:SetChecked(options ~= nil and options[checkbox.Key] == true)
+    end
+
+    -- auto close never fires while the spec column shows
+    window.AutoClose:SetEnabled(not showSpec)
+    window.AutoClose.Text:SetAlpha(showSpec and disabledAlpha or 1)
 
     for i, row in ipairs(rows) do
         row:SetWidth(RowWidth())
@@ -823,8 +879,6 @@ function M:Refresh(inCombat)
 
     window.Title:SetText(string.format(L["FrameSort - %s"], preview and L["Enemy roles (preview)"] or L["Enemy roles"]))
 
-    local options = OptionsTable()
-    window.Popup:SetChecked(options ~= nil and options.PopupEnabled == true)
     window.CombatNote:SetShown(inCombat)
     window:SetHeight(FrameHeight(count))
 

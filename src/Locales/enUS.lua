@@ -52,7 +52,9 @@ L["Click a lit role again to clear it. Click a dimmed one to confirm it."] = nil
 L["Frames update when combat ends."] = nil
 L["Clear"] = nil
 L["Show the enemy roles window at the start of each arena round"] = nil
-L["Also pick enemy specs (used by other addons)"] = nil
+L["Open at the start of each round"] = nil
+L["Close once every enemy has a role"] = nil
+L["Also pick specs (for other addons)"] = nil
 L["Open enemy roles window"] = nil
 L["From 12.1.5 onwards addons can't read enemy specs, so we've implemented a manual workaround."] = nil
 

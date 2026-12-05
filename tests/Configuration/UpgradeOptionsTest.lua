@@ -2516,6 +2516,27 @@ function M:test_upgrade_options_version28_rejects_the_wrong_version()
     assertEquals(upgrader:UpgradeToVersion28(options), false)
 end
 
+function M:test_upgrade_options_version29_leaves_auto_close_off()
+    local options = {
+        EnemyAssignments = { PopupEnabled = true, SpecPickerEnabled = false },
+        Version = 28,
+    }
+
+    local success = upgrader:UpgradeToVersion29(options)
+
+    assertEquals(success, true)
+    assertEquals(options.EnemyAssignments, { PopupEnabled = true, SpecPickerEnabled = false, AutoCloseEnabled = false })
+    assertEquals(options.Version, 29)
+end
+
+function M:test_upgrade_options_version29_rejects_the_wrong_version()
+    local options = {
+        Version = 27,
+    }
+
+    assertEquals(upgrader:UpgradeToVersion29(options), false)
+end
+
 function M:test_upgrade_options_version1_to_latest()
     local options = {
         PlayerSortMode = "Top",
@@ -2613,8 +2634,9 @@ function M:test_upgrade_options_version1_to_latest()
         EnemyAssignments = {
             PopupEnabled = false,
             SpecPickerEnabled = false,
+            AutoCloseEnabled = false,
         },
-        Version = 28,
+        Version = 29,
     }
 
     local db = {

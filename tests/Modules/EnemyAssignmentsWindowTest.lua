@@ -414,6 +414,103 @@ function M:test_clicking_the_role_of_a_filled_row_confirms_it()
     assertEquals(icon.Alpha, 1)
 end
 
+function M:test_marking_a_healer_closes_the_window_when_auto_close_is_on()
+    addon.DB.Options.EnemyAssignments.AutoCloseEnabled = true
+    window:Show()
+
+    window:OnRoleClick(2, Healer)
+
+    assertEquals(windowFrame():IsVisible(), false)
+    assertEquals(addon.Modules.EnemyAssignments:Role(2), Healer)
+end
+
+function M:test_the_window_stays_open_until_every_enemy_has_a_role()
+    addon.DB.Options.EnemyAssignments.AutoCloseEnabled = true
+    window:Show()
+
+    window:OnRoleClick(1, Tank)
+    window:OnRoleClick(2, Dps)
+    assertEquals(windowFrame():IsVisible(), true)
+
+    window:OnRoleClick(3, Dps)
+    assertEquals(windowFrame():IsVisible(), false)
+end
+
+function M:test_marking_a_healer_leaves_the_window_open_when_auto_close_is_off()
+    addon.DB.Options.EnemyAssignments.AutoCloseEnabled = false
+    window:Show()
+
+    window:OnRoleClick(2, Healer)
+
+    assertEquals(windowFrame():IsVisible(), true)
+end
+
+function M:test_correcting_a_role_on_a_marked_team_leaves_the_window_open()
+    addon.DB.Options.EnemyAssignments.AutoCloseEnabled = true
+    window:Show()
+    window:OnRoleClick(2, Healer)
+    window:Show()
+
+    window:OnRoleClick(1, Tank)
+
+    assertEquals(windowFrame():IsVisible(), true)
+    assertEquals(addon.Modules.EnemyAssignments:Role(1), Tank)
+end
+
+function M:test_auto_close_waits_for_specs_when_the_spec_dropdown_shows()
+    addon.DB.Options.EnemyAssignments.AutoCloseEnabled = true
+    addon.DB.Options.EnemyAssignments.SpecPickerEnabled = true
+    window:Show()
+
+    window:OnRoleClick(2, Healer)
+
+    assertEquals(windowFrame():IsVisible(), true)
+end
+
+function M:test_auto_close_waits_for_specs_when_an_addon_requests_them()
+    addon.DB.Options.EnemyAssignments.AutoCloseEnabled = true
+    window:RequestSpecPicker("Shackled")
+    window:Show()
+
+    window:OnRoleClick(2, Healer)
+
+    assertEquals(windowFrame():IsVisible(), true)
+end
+
+function M:test_auto_close_applies_to_the_preview()
+    addon.DB.Options.EnemyAssignments.AutoCloseEnabled = true
+    window:ShowPreview()
+
+    window:OnRoleClick(1, Healer)
+
+    assertEquals(windowFrame():IsVisible(), false)
+end
+
+function M:test_dragging_the_window_saves_where_it_was_left()
+    window:Show()
+    local frame = windowFrame()
+    frame:ClearAllPoints()
+    frame:SetPoint("TOPLEFT", wow.UIParent, "TOPLEFT", 120, -80)
+
+    for _, hook in ipairs(frame.State.ScriptHooks) do
+        if hook.Event == "OnDragStop" then
+            hook.Callback()
+        end
+    end
+
+    assertEquals(addon.DB.Options.EnemyAssignments.Point, { "TOPLEFT", "TOPLEFT", 120, -80 })
+end
+
+function M:test_the_window_opens_where_it_was_last_left()
+    addon.DB.Options.EnemyAssignments.Point = { "TOPLEFT", "TOPLEFT", 120, -80 }
+
+    window:Show()
+
+    local point, relativeTo, relativePoint, x, y = windowFrame():GetPoint()
+    assertEquals({ point, relativePoint, x, y }, { "TOPLEFT", "TOPLEFT", 120, -80 })
+    assertEquals(relativeTo, wow.UIParent)
+end
+
 function M:test_a_filled_row_shows_its_role_dimmed()
     window:Show()
     local filledIcon = iconRecorder()
@@ -909,6 +1006,128 @@ function M:test_the_combat_note_stops_short_of_the_clear_button()
     window:Show()
 
     assertEquals(windowFrame().CombatNote.Width, 300 - 80 - 8)
+end
+
+local function clickOption(checkbox, checked)
+    checkbox.GetChecked = function()
+        return checked
+    end
+
+    fireHooks(checkbox, "OnClick")
+end
+
+function M:test_the_footer_stacks_the_options_under_the_clear_button()
+    window:Show()
+    local frame = windowFrame()
+
+    local function y(widget)
+        return select(5, widget:GetPoint())
+    end
+
+    assertEquals(y(frame.SpecPicker), 12)
+    assertEquals(y(frame.AutoClose), 12 + 26)
+    assertEquals(y(frame.Popup), 12 + 26 * 2)
+
+    local clears = {}
+
+    for _, f in ipairs(wow.State.Frames) do
+        if f.State.Text == "Clear" then
+            clears[#clears + 1] = y(f)
+        end
+    end
+
+    assertEquals(clears, { 16 + 26 * 3 })
+end
+
+function M:test_the_footer_options_use_the_short_labels()
+    window:Show()
+    local frame = windowFrame()
+
+    assertEquals(frame.Popup.State.Text, " Open at the start of each round")
+    assertEquals(frame.AutoClose.State.Text, " Close once every enemy has a role")
+    assertEquals(frame.SpecPicker.State.Text, " Also pick specs (for other addons)")
+end
+
+function M:test_the_footer_options_show_the_saved_settings()
+    local options = addon.DB.Options.EnemyAssignments
+    options.PopupEnabled = false
+    options.AutoCloseEnabled = true
+    options.SpecPickerEnabled = true
+    local checked = {}
+    window:Show()
+
+    for _, checkbox in ipairs(windowFrame().Options) do
+        checkbox.SetChecked = function(_, value)
+            checked[checkbox.Key] = value
+        end
+    end
+
+    window:Refresh()
+
+    assertEquals(checked, { PopupEnabled = false, AutoCloseEnabled = true, SpecPickerEnabled = true })
+end
+
+function M:test_clicking_the_popup_option_saves_it_and_notifies()
+    window:Show()
+    local notified = 0
+    addon.Configuration:RegisterConfigurationChangedCallback(function()
+        notified = notified + 1
+    end)
+
+    clickOption(windowFrame().Popup, true)
+
+    assertEquals(addon.DB.Options.EnemyAssignments.PopupEnabled, true)
+    assertEquals(notified, 1)
+end
+
+function M:test_clicking_the_spec_picker_option_shows_the_spec_column_at_once()
+    layoutRecorder()
+    window:Show()
+    assertEquals(rowFrame(1).Spec.Shown, false)
+
+    clickOption(windowFrame().SpecPicker, true)
+
+    assertEquals(addon.DB.Options.EnemyAssignments.SpecPickerEnabled, true)
+    assertEquals(rowFrame(1).Spec.Shown, true)
+
+    clickOption(windowFrame().SpecPicker, false)
+
+    assertEquals(addon.DB.Options.EnemyAssignments.SpecPickerEnabled, false)
+    assertEquals(rowFrame(1).Spec.Shown, false)
+end
+
+function M:test_clicking_the_auto_close_option_applies_to_the_next_role_click()
+    window:Show()
+    local notified = 0
+    addon.Configuration:RegisterConfigurationChangedCallback(function()
+        notified = notified + 1
+    end)
+
+    clickOption(windowFrame().AutoClose, true)
+    window:OnRoleClick(2, Healer)
+
+    assertEquals(addon.DB.Options.EnemyAssignments.AutoCloseEnabled, true)
+    assertEquals(notified, 1)
+    assertEquals(windowFrame():IsVisible(), false)
+end
+
+function M:test_the_auto_close_option_greys_out_while_the_spec_column_shows()
+    window:Show()
+    local autoClose = windowFrame().AutoClose
+    autoClose.SetEnabled = function(_, enabled)
+        autoClose.Enabled = enabled
+    end
+    autoClose.Text.SetAlpha = function(_, alpha)
+        autoClose.TextAlpha = alpha
+    end
+
+    window:Refresh()
+    assertEquals(autoClose.Enabled, true)
+    assertEquals(autoClose.TextAlpha, 1)
+
+    window:RequestSpecPicker("Shackled")
+    assertEquals(autoClose.Enabled, false)
+    assertEquals(autoClose.TextAlpha, 0.5)
 end
 
 function M:test_the_real_prompt_leaves_the_preview()
