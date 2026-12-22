@@ -764,38 +764,6 @@ local function TakePets(petsByOwner, ownerFrame)
     return pets
 end
 
----Returns the frames reordered so that each pet directly follows its owner.
----@param frames table[]
----@return table[]
-local function PlacePetsAfterOwners(frames)
-    local petsByOwner, isPet = PetsByOwner(frames)
-    local ordered = {}
-    local placed = {}
-
-    local function add(frame)
-        ordered[#ordered + 1] = frame
-        placed[frame] = true
-    end
-
-    for _, frame in ipairs(frames) do
-        if not isPet[frame] then
-            add(frame)
-
-            for _, pet in ipairs(TakePets(petsByOwner, frame)) do
-                add(pet)
-            end
-        end
-    end
-
-    for _, frame in ipairs(frames) do
-        if not placed[frame] then
-            add(frame)
-        end
-    end
-
-    return ordered
-end
-
 ---Returns the area covered by a set of frames.
 ---@param frames table[]
 ---@return number? left, number? top, number? right, number? bottom
@@ -841,7 +809,10 @@ local function PetsOverflow(group, players, pets, blockHeight, spacing, isHorizo
         return math.max(right + blocks * (petWidth + spacing.Horizontal) - (groupLeft + groupWidth), 0)
     end
 
-    return math.max(groupBottom - (bottom - blocks * (blockHeight + spacing.Vertical)), 0)
+    local petsInLastBlock = #pets - (blocks - 1) * petsPerBlock
+    local petsBottom = bottom - spacing.Vertical - (blocks - 1) * (blockHeight + spacing.Vertical) - petsInLastBlock * petHeight
+
+    return math.max(groupBottom - petsBottom, 0)
 end
 
 ---Spaces the groups apart and leaves room for the pets of one line before the next line starts.
@@ -916,7 +887,7 @@ local function ArrangeGroups(groups, overflowByGroup, spacing, isHorizontalLayou
     return movedAny
 end
 
----Places a group's pets after its players.
+---Places pets after the players of their group or line.
 ---@param container FrameContainer
 ---@param players table[]
 ---@param pets table[]
@@ -924,7 +895,7 @@ end
 ---@param spacing Spacing
 ---@param isHorizontalLayout boolean
 ---@return boolean sorted
-local function ArrangeGroupPets(container, players, pets, blockHeight, spacing, isHorizontalLayout)
+local function ArrangePetsAfterPlayers(container, players, pets, blockHeight, spacing, isHorizontalLayout)
     local left, top, right, bottom = FramesBounds(players)
     local containerLeft, containerTop = container.Frame:GetLeft(), container.Frame:GetTop()
 
@@ -938,7 +909,7 @@ local function ArrangeGroupPets(container, players, pets, blockHeight, spacing, 
         Frame = container.Frame,
         Type = container.Type,
         LayoutType = container.LayoutType,
-        -- no FramesPerLine as wrapped pets would cover the next group
+        -- no FramesPerLine as wrapped pets would cover the next group or line
         IsHorizontalLayout = function()
             return isHorizontalLayout
         end,
@@ -950,6 +921,83 @@ local function ArrangeGroupPets(container, players, pets, blockHeight, spacing, 
     }
 
     return HardArrange(petsContainer, pets, spacing, offset, blockHeight)
+end
+
+---Arranges the frames as if there were no pets, then places each pet at the end of its owner's line.
+---@param container FrameContainer
+---@param frames table[]
+---@param spacing Spacing?
+---@return boolean sorted
+local function ArrangeLinesWithPets(container, frames, spacing)
+    local petsByOwner, isPet = PetsByOwner(frames)
+    local players = {}
+
+    for _, frame in ipairs(frames) do
+        if not isPet[frame] then
+            players[#players + 1] = frame
+        end
+    end
+
+    local firstValid = FirstValidFrame(players)
+
+    if not firstValid then
+        return HardArrange(container, frames, spacing)
+    end
+
+    spacing = spacing or { Horizontal = 0, Vertical = 0 }
+
+    local isHorizontalLayout = container.IsHorizontalLayout and container:IsHorizontalLayout() or false
+    local blockHeight = firstValid:GetHeight()
+    local sorted = HardArrange(container, players, spacing, nil, blockHeight)
+    local lines = {}
+    local line, lineLeft, lineTop
+    local taken = {}
+
+    for _, player in ipairs(players) do
+        local left, bottom, _, height = player:GetRect()
+        local top = bottom and height and (bottom + height)
+        local isNewLine = not line
+
+        if line and left and top and lineLeft then
+            -- small frames share a slot, so only a drop of a whole slot starts a new row
+            if isHorizontalLayout then
+                isNewLine = top < lineTop - blockHeight - spacing.Vertical + 1
+            else
+                isNewLine = left > lineLeft + 1
+            end
+        end
+
+        if isNewLine then
+            line = { Players = {}, Pets = {} }
+            lineLeft, lineTop = nil, nil
+            lines[#lines + 1] = line
+        end
+
+        if not lineLeft and left and top then
+            lineLeft, lineTop = left, top
+        end
+
+        line.Players[#line.Players + 1] = player
+
+        for _, pet in ipairs(TakePets(petsByOwner, player)) do
+            line.Pets[#line.Pets + 1] = pet
+            taken[pet] = true
+        end
+    end
+
+    for _, frame in ipairs(frames) do
+        if isPet[frame] and not taken[frame] then
+            line.Pets[#line.Pets + 1] = frame
+        end
+    end
+
+    for _, item in ipairs(lines) do
+        if #item.Pets > 0 then
+            sorted = ArrangePetsAfterPlayers(container, item.Players, item.Pets, blockHeight, spacing, isHorizontalLayout) or sorted
+        end
+    end
+
+    return sorted
 end
 
 ---Moves an offset past any frames that pets laid out from it could cover.
@@ -1059,10 +1107,6 @@ local function TrySortContainer(container)
 
     SortFramesByUnits(frames, units)
 
-    if KeepsPetsInGroup(container) then
-        frames = PlacePetsAfterOwners(frames)
-    end
-
     local spacing = nil
 
     if container.Spacing then
@@ -1083,7 +1127,11 @@ local function TrySortContainer(container)
     if container.LayoutType == fsFrame.LayoutType.Soft then
         sorted = SoftArrange(frames, spacing)
     elseif container.LayoutType == fsFrame.LayoutType.Hard then
-        sorted = HardArrange(container, frames, spacing)
+        if KeepsPetsInGroup(container) then
+            sorted = ArrangeLinesWithPets(container, frames, spacing)
+        else
+            sorted = HardArrange(container, frames, spacing)
+        end
     else
         fsLog:Bug("Unknown layout type: %s.", container.LayoutType or "nil")
         return false, frames
@@ -1130,7 +1178,7 @@ local function ArrangeGroupsWithPets(container, groups, playersByGroup, blockHei
 
     for _, group in ipairs(groups) do
         if petsByGroup[group] then
-            sorted = ArrangeGroupPets(container, playersByGroup[group], petsByGroup[group], blockHeight, spacing, isHorizontalLayout) or sorted
+            sorted = ArrangePetsAfterPlayers(container, playersByGroup[group], petsByGroup[group], blockHeight, spacing, isHorizontalLayout) or sorted
         end
     end
 

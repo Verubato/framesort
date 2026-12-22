@@ -1525,45 +1525,6 @@ secureMethods["TakePets"] = [[
     petsByOwner[unit] = nil
 ]]
 
--- reorders an array of frames so that each pet directly follows its owner
-secureMethods["PlacePetsAfterOwners"] = [[
-    local run = control or self
-    local framesVariable = ...
-    local frames = _G[framesVariable]
-
-    run:RunAttribute("PetsByOwner", framesVariable, "OwnedPets", "IsOwnedPet", frames[1]:GetHeight())
-
-    OrderedFrames = newtable()
-
-    for _, frame in ipairs(frames) do
-        if not IsOwnedPet[frame] then
-            OrderedFrames[#OrderedFrames + 1] = frame
-
-            OwnerFrame = frame
-            run:RunAttribute("TakePets", "OwnerFrame", "OwnedPets", "OrderedFrames")
-            OwnerFrame = nil
-        end
-    end
-
-    local placed = newtable()
-
-    for _, frame in ipairs(OrderedFrames) do
-        placed[frame] = true
-    end
-
-    for _, frame in ipairs(frames) do
-        if not placed[frame] then
-            OrderedFrames[#OrderedFrames + 1] = frame
-        end
-    end
-
-    _G[framesVariable] = OrderedFrames
-
-    OrderedFrames = nil
-    OwnedPets = nil
-    IsOwnedPet = nil
-]]
-
 -- returns the left, top, right, and bottom edges of the area covered by a set of frames
 secureMethods["FramesBounds"] = [[
     local framesVariable = ...
@@ -1605,7 +1566,147 @@ secureMethods["PetsOverflow"] = [[
         return math.max(right + blocks * (petWidth + spacing.Horizontal) - (groupLeft + groupWidth), 0)
     end
 
-    return math.max(groupBottom - (bottom - blocks * (blockHeight + spacing.Vertical)), 0)
+    local petsInLastBlock = #pets - (blocks - 1) * petsPerBlock
+    local petsBottom = bottom - spacing.Vertical - (blocks - 1) * (blockHeight + spacing.Vertical) - petsInLastBlock * petHeight
+
+    return math.max(groupBottom - petsBottom, 0)
+]]
+
+-- places pets after the players of their group or line
+secureMethods["ArrangePetsAfterPlayers"] = [[
+    local run = control or self
+    local containerVariable, playersVariable, petsVariable, spacingVariable, blockHeight = ...
+    local container = _G[containerVariable]
+    local spacing = _G[spacingVariable]
+    local isHorizontalLayout = container.IsHorizontalLayout == true
+    local left, top, right, bottom = run:RunAttribute("FramesBounds", playersVariable)
+    local containerLeft, containerBottom, containerWidth, containerHeight = container.Frame:GetRect()
+
+    if not left or not containerLeft or not containerBottom or not containerWidth or not containerHeight then
+        return false
+    end
+
+    local containerTop = containerBottom + containerHeight
+
+    -- no FramesPerLine as wrapped pets would cover the next group or line
+    PetsContainer = newtable()
+    PetsContainer.Frame = container.Frame
+    PetsContainer.IsHorizontalLayout = isHorizontalLayout
+    PetsContainer.Offset = newtable()
+    PetsContainer.Offset.X = (isHorizontalLayout and (right + spacing.Horizontal) or left) - containerLeft
+    PetsContainer.Offset.Y = (isHorizontalLayout and top or (bottom - spacing.Vertical)) - containerTop
+
+    local sorted = run:RunAttribute("HardArrange", petsVariable, "PetsContainer", spacingVariable, blockHeight)
+    PetsContainer = nil
+
+    return sorted
+]]
+
+-- arranges the frames as if there were no pets, then places each pet at the end of its owner's line
+-- must match ArrangeLinesWithPets in SecureNoCombat.lua
+secureMethods["ArrangeLinesWithPets"] = [[
+    local run = control or self
+    local framesVariable, containerVariable, spacingVariable = ...
+    local frames = _G[framesVariable]
+    local container = _G[containerVariable]
+    local spacing = spacingVariable and _G[spacingVariable]
+    local isHorizontalLayout = container.IsHorizontalLayout == true
+
+    run:RunAttribute("PetsByOwner", framesVariable, "OwnedPets", "IsOwnedPet", frames[1]:GetHeight())
+
+    LinePlayers = newtable()
+    local blockHeight = nil
+
+    for _, frame in ipairs(frames) do
+        if not IsOwnedPet[frame] then
+            LinePlayers[#LinePlayers + 1] = frame
+
+            local height = frame:GetHeight()
+
+            if not blockHeight and height and height > 0 then
+                blockHeight = height
+            end
+        end
+    end
+
+    if not blockHeight then
+        LinePlayers = nil
+        OwnedPets = nil
+        IsOwnedPet = nil
+        return run:RunAttribute("HardArrange", framesVariable, containerVariable, spacingVariable)
+    end
+
+    LineSpacing = newtable()
+    LineSpacing.Horizontal = spacing and spacing.Horizontal or 0
+    LineSpacing.Vertical = spacing and spacing.Vertical or 0
+
+    local sorted = run:RunAttribute("HardArrange", "LinePlayers", containerVariable, "LineSpacing", blockHeight)
+    local players = LinePlayers
+    local lines = newtable()
+    local line, lineLeft, lineTop = nil, nil, nil
+    local taken = newtable()
+
+    for _, player in ipairs(players) do
+        local left, bottom, _, height = player:GetRect()
+        local top = bottom and height and (bottom + height)
+        local isNewLine = not line
+
+        if line and left and top and lineLeft then
+            -- small frames share a slot, so only a drop of a whole slot starts a new row
+            if isHorizontalLayout then
+                isNewLine = top < lineTop - blockHeight - LineSpacing.Vertical + 1
+            else
+                isNewLine = left > lineLeft + 1
+            end
+        end
+
+        if isNewLine then
+            line = newtable()
+            line.Players = newtable()
+            line.Pets = newtable()
+            lineLeft, lineTop = nil, nil
+            lines[#lines + 1] = line
+        end
+
+        if not lineLeft and left and top then
+            lineLeft, lineTop = left, top
+        end
+
+        line.Players[#line.Players + 1] = player
+
+        OwnerFrame = player
+        LinePets = line.Pets
+        run:RunAttribute("TakePets", "OwnerFrame", "OwnedPets", "LinePets")
+        OwnerFrame = nil
+    end
+
+    for _, item in ipairs(lines) do
+        for _, pet in ipairs(item.Pets) do
+            taken[pet] = true
+        end
+    end
+
+    for _, frame in ipairs(frames) do
+        if IsOwnedPet[frame] and not taken[frame] then
+            line.Pets[#line.Pets + 1] = frame
+        end
+    end
+
+    for _, item in ipairs(lines) do
+        if #item.Pets > 0 then
+            LinePlayers = item.Players
+            LinePets = item.Pets
+            sorted = run:RunAttribute("ArrangePetsAfterPlayers", containerVariable, "LinePlayers", "LinePets", "LineSpacing", blockHeight) or sorted
+        end
+    end
+
+    LinePlayers = nil
+    LinePets = nil
+    LineSpacing = nil
+    OwnedPets = nil
+    IsOwnedPet = nil
+
+    return sorted
 ]]
 
 -- spaces the groups apart and leaves room for the pets of one line before the next line starts
@@ -1731,29 +1832,14 @@ secureMethods["ArrangeGroupsWithPets"] = [[
     end
 
     local sorted = run:RunAttribute("ArrangeGroups", groupsVariable, "GroupOverflow", spacingVariable, isHorizontalLayout)
-    local containerLeft, containerBottom, containerWidth, containerHeight = container.Frame:GetRect()
+    local containerLeft, containerBottom, _, containerHeight = container.Frame:GetRect()
 
     for _, group in ipairs(groups) do
         GroupPets = petsByGroup[group]
         GroupPlayers = playersByGroup[group]
 
-        if GroupPets and containerLeft and containerBottom and containerWidth and containerHeight then
-            local left, top, right, bottom = run:RunAttribute("FramesBounds", "GroupPlayers")
-
-            if left then
-                local containerTop = containerBottom + containerHeight
-
-                -- no FramesPerLine as wrapped pets would cover the next group
-                PetsContainer = newtable()
-                PetsContainer.Frame = container.Frame
-                PetsContainer.IsHorizontalLayout = isHorizontalLayout
-                PetsContainer.Offset = newtable()
-                PetsContainer.Offset.X = (isHorizontalLayout and (right + spacing.Horizontal) or left) - containerLeft
-                PetsContainer.Offset.Y = (isHorizontalLayout and top or (bottom - spacing.Vertical)) - containerTop
-
-                sorted = run:RunAttribute("HardArrange", "GroupPets", "PetsContainer", spacingVariable, blockHeight) or sorted
-                PetsContainer = nil
-            end
+        if GroupPets then
+            sorted = run:RunAttribute("ArrangePetsAfterPlayers", containerVariable, "GroupPlayers", "GroupPets", spacingVariable, blockHeight) or sorted
         end
     end
 
@@ -2043,10 +2129,6 @@ secureMethods["TrySortContainer"] = [=[
         end
     end
 
-    if container.SupportsPetsInGroup and not container.IsGrouped and self:GetAttribute("KeepPetsInGroup") then
-        run:RunAttribute("PlacePetsAfterOwners", "SortedFrames")
-    end
-
     local sorted = false
 
     if (container.SpacingHorizontal and container.SpacingHorizontal ~= 0) or (container.SpacingVertical and container.SpacingVertical ~= 0) then
@@ -2064,7 +2146,11 @@ secureMethods["TrySortContainer"] = [=[
     end
 
     if container.LayoutType == LayoutType.Hard then
-        sorted = run:RunAttribute("HardArrange", "SortedFrames", containerVariable, Spacing and "Spacing")
+        if container.SupportsPetsInGroup and not container.IsGrouped and self:GetAttribute("KeepPetsInGroup") then
+            sorted = run:RunAttribute("ArrangeLinesWithPets", "SortedFrames", containerVariable, Spacing and "Spacing")
+        else
+            sorted = run:RunAttribute("HardArrange", "SortedFrames", containerVariable, Spacing and "Spacing")
+        end
     elseif container.LayoutType == LayoutType.Soft then
         sorted = run:RunAttribute("SoftArrange", "SortedFrames", Spacing and "Spacing")
     end

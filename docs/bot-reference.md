@@ -354,9 +354,10 @@ Panel: FrameSort -> Miscellaneous. Two checkboxes:
   setting.
 - "Keep pets in their group" (default off, experimental): shows each pet with its owner's
   group on Blizzard raid frames instead of in a separate block after the last group.
-  With separate groups a pet goes after its group's players. With combined groups it
-  goes straight after its owner. Needs the Secure sorting method and sorting enabled
-  for the area you are in. Party, arena, and other addons' frames are not affected.
+  With separate groups a pet goes after its group's players. With combined groups the
+  players fill each column or row as if there were no pets, and a pet goes at the end of
+  the one its owner is in. Needs the Secure sorting method and sorting enabled for the
+  area you are in. Party, arena, and other addons' frames are not affected.
 
 ### 8.5 Health Check
 

@@ -20,6 +20,7 @@ local env
 local attributes
 local snippets
 local isHorizontal
+local framesPerLine
 local supportsSpacing
 
 local M = {}
@@ -81,6 +82,9 @@ local function sortInCombat()
         env.FriendlyUnits[i] = "raid" .. i
     end
     env.FriendlyUnits[41] = "player"
+    -- the game lists a tank's targets straight after the tank
+    table.insert(env.FriendlyUnits, 2, "raid1target")
+    table.insert(env.FriendlyUnits, 3, "raid1targettarget")
 
     env.Provider = { Name = "Test" }
     env.Container = {
@@ -92,7 +96,7 @@ local function sortInCombat()
         SupportsPetsInGroup = raid.SupportsPetsInGroup,
         IsGrouped = raid:IsGrouped(),
         IsHorizontalLayout = isHorizontal,
-        FramesPerLine = groupSize,
+        FramesPerLine = framesPerLine,
     }
 
     local method = raid:IsGrouped() and "TrySortContainerGroups" or "TrySortContainer"
@@ -244,6 +248,7 @@ function M:setup()
     end
 
     isHorizontal = false
+    framesPerLine = groupSize
     supportsSpacing = true
     raid.VisibleOnly = true
     raid.SupportsPetsInGroup = true
@@ -254,7 +259,7 @@ function M:setup()
         return isHorizontal
     end
     raid.FramesPerLine = function()
-        return groupSize
+        return framesPerLine
     end
 
     local world = addon.DB.Options.Sorting.World
@@ -518,13 +523,13 @@ function M:test_second_line_makes_room_for_pets_and_moves_back_when_they_leave()
 
             sort()
 
-            -- three pets take two player sized blocks
+            -- three pets take two columns, or the height of three pets
             if horizontal then
                 assertAt(groups[3], 700, 0, name)
                 assertAt(groups[4], 700, -50, name)
             else
-                assertAt(groups[3], 0, -350, name)
-                assertAt(groups[4], 100, -350, name)
+                assertAt(groups[3], 0, -325, name)
+                assertAt(groups[4], 100, -325, name)
             end
 
             for _, pet in ipairs(ungrouped) do
@@ -536,6 +541,27 @@ function M:test_second_line_makes_room_for_pets_and_moves_back_when_they_leave()
             assertAt(groups[3], horizontal and 500 or 0, horizontal and 0 or -250, name)
             assertAt(groups[4], horizontal and 500 or 100, horizontal and -50 or -250, name)
         end)
+    end
+end
+
+function M:test_second_line_starts_right_below_the_pets()
+    for _, spacing in ipairs({ 0, 10 }) do
+        for _, pets in ipairs({ { "raidpet1" }, { "raidpet1", "raidpet2", "raidpet3" } }) do
+            setSpacing(spacing, spacing)
+            -- the last block of pets is only as tall as the pets in it
+            local petsHeight = #pets == 1 and petHeight or (playerHeight + spacing + petHeight)
+
+            forEachSorter(function(sort, name)
+                layout({ 5, 5, 5 }, pets, 2)
+
+                sort()
+
+                local petsBottom = -(playerHeight + spacing) * groupSize - petsHeight
+                assertEquals(ungrouped[pets[#pets]]:GetBottom() - containerTop, petsBottom, name)
+                assertAt(groups[3], 0, petsBottom - spacing, name)
+                assertEquals(sort(), false, name)
+            end)
+        end
     end
 end
 
@@ -695,34 +721,130 @@ function M:test_settings_reach_the_secure_environment()
     assertEquals(loaded.PlayerRaidUnit, "raid7")
 end
 
-local function combinedOrder(sort, unitsToSort)
+---Lays out a combined raid container, with each frame identified by its unit.
+local function combinedLayout(units)
     container.State.Children = {}
-    local frames = {}
-
+    groups, players, ungrouped = {}, {}, {}
     raid.IsGrouped = function()
         return false
     end
 
-    for i, unit in ipairs(unitsToSort or { "raid1", "raid2", "raid3", "raidpet3", "raidpet1", "raidpet30" }) do
-        frames[i] = newFrame("CompactRaidFrame" .. i, unit, container, unit:find("pet") and petHeight or playerHeight)
+    for i, unit in ipairs(units) do
+        ungrouped[unit] = newFrame("CompactRaidFrame" .. i, unit, container, unit:match("^raid%d+$") and playerHeight or petHeight)
     end
-
-    sort()
-
-    table.sort(frames, function(a, b)
-        return a:GetLeft() < b:GetLeft() or (a:GetLeft() == b:GetLeft() and a:GetTop() > b:GetTop())
-    end)
-
-    local units = {}
-    for i, frame in ipairs(frames) do
-        units[i] = frame.unit
-    end
-    return units
 end
 
-function M:test_combined_layout_puts_pets_after_their_owner()
+function M:test_combined_layout_puts_a_pet_below_the_column_of_its_owner()
     forEachSorter(function(sort, name)
-        assertEquals(combinedOrder(sort), { "raid1", "raidpet1", "raid2", "raid3", "raidpet3", "raidpet30" }, name)
+        combinedLayout({ "raid1", "raid2", "raid3", "raid4", "raid5", "raid6", "raidpet2" })
+
+        assertEquals(sort(), true, name)
+
+        for i = 1, 5 do
+            assertAt(ungrouped["raid" .. i], 0, -(i - 1) * 50, name)
+        end
+        assertAt(ungrouped.raidpet2, 0, -250, name)
+        assertAt(ungrouped.raid6, 100, 0, name)
+        assertEquals(sort(), false, name)
+    end)
+end
+
+function M:test_combined_layout_places_pets_and_sorting_again_moves_nothing()
+    local units = { "raid1", "raid2", "raid3", "raid4", "raid5", "raid6", "raid7", "raidpet30", "raidpet7", "raidpet5", "raidpet3", "raidpet1" }
+
+    for _, horizontal in ipairs({ true, false }) do
+        for _, spacing in ipairs({ -1, 0, 10 }) do
+            isHorizontal = horizontal
+            setSpacing(spacing, spacing)
+            local width, height = playerWidth + spacing, playerHeight + spacing
+
+            forEachSorter(function(sort, name)
+                combinedLayout(units)
+                sort()
+
+                for i = 1, 7 do
+                    local line, slot = math.floor((i - 1) / 5), (i - 1) % 5
+                    assertAt(ungrouped["raid" .. i], (horizontal and slot or line) * width, -(horizontal and line or slot) * height, name)
+                end
+
+                if horizontal then
+                    assertAt(ungrouped.raidpet1, 5 * width, 0, name)
+                    assertAt(ungrouped.raidpet3, 5 * width, -25, name)
+                    assertAt(ungrouped.raidpet5, 6 * width, 0, name)
+                    assertAt(ungrouped.raidpet7, 2 * width, -height, name)
+                    assertAt(ungrouped.raidpet30, 2 * width, -height - 25, name)
+                else
+                    assertAt(ungrouped.raidpet1, 0, -5 * height, name)
+                    assertAt(ungrouped.raidpet3, 0, -5 * height - 25, name)
+                    assertAt(ungrouped.raidpet5, 0, -6 * height, name)
+                    assertAt(ungrouped.raidpet7, width, -2 * height, name)
+                    assertAt(ungrouped.raidpet30, width, -2 * height - 25, name)
+                end
+
+                local before = positions()
+                assertEquals(sort(), false, name)
+                assertEquals(positions(), before, name)
+            end)
+        end
+    end
+end
+
+function M:test_combined_layout_without_a_line_limit_puts_pets_last()
+    framesPerLine = nil
+
+    forEachSorter(function(sort, name)
+        combinedLayout({ "raid1", "raid2", "raid3", "raid4", "raid5", "raid6", "raidpet6", "raidpet1" })
+
+        sort()
+
+        assertAt(ungrouped.raid6, 0, -250, name)
+        assertAt(ungrouped.raidpet1, 0, -300, name)
+        assertAt(ungrouped.raidpet6, 0, -325, name)
+    end)
+end
+
+function M:test_combined_layout_with_only_pets_keeps_them_all()
+    forEachSorter(function(sort, name)
+        combinedLayout({ "raidpet1", "raidpet2", "raidpet3" })
+
+        sort()
+
+        assertAt(ungrouped.raidpet1, 0, 0, name)
+        assertAt(ungrouped.raidpet2, 0, -25, name)
+        assertAt(ungrouped.raidpet3, 0, -50, name)
+    end)
+end
+
+function M:test_combined_layout_keeps_target_frames_with_the_players()
+    for _, horizontal in ipairs({ true, false }) do
+        isHorizontal = horizontal
+        framesPerLine = 2
+
+        forEachSorter(function(sort, name)
+            combinedLayout({ "raid1", "raid1target", "raid1targettarget", "raid2", "raid3", "raidpet1", "raidpet3" })
+            sort()
+
+            assertAt(ungrouped.raid1, 0, 0, name)
+            assertAt(ungrouped.raid1target, horizontal and 100 or 0, horizontal and 0 or -50, name)
+            assertAt(ungrouped.raid1targettarget, horizontal and 100 or 0, horizontal and -25 or -75, name)
+            assertAt(ungrouped.raidpet1, horizontal and 200 or 0, horizontal and 0 or -100, name)
+            assertAt(ungrouped.raid2, horizontal and 0 or 100, horizontal and -50 or 0, name)
+            assertAt(ungrouped.raid3, 100, -50, name)
+            assertAt(ungrouped.raidpet3, horizontal and 200 or 100, horizontal and -50 or -100, name)
+        end)
+    end
+end
+
+function M:test_combined_layout_does_not_read_stacked_target_frames_as_a_new_row()
+    isHorizontal = true
+
+    forEachSorter(function(sort, name)
+        combinedLayout({ "raid1", "raid1target", "raid1targettarget", "raidpet1", "raidpet30", "raidpet31" })
+        sort()
+
+        assertAt(ungrouped.raidpet1, 200, 0, name)
+        assertAt(ungrouped.raidpet30, 200, -25, name)
+        assertAt(ungrouped.raidpet31, 300, 0, name)
     end)
 end
 
@@ -730,22 +852,33 @@ function M:test_combined_layout_does_not_give_a_tanks_target_the_players_pet()
     wow.UnitIsUnit = function(left, right)
         return left == right or (right == "player" and (left == "raid2" or left == "raid1target"))
     end
+    framesPerLine = 2
 
-    local units = combinedOrder(sortOutOfCombat, { "raid1", "raid1target", "raid2", "raid3", "raidpet2" })
-    local position = {}
-    for i, unit in ipairs(units) do
-        position[unit] = i
-    end
+    combinedLayout({ "raid1", "raid1target", "raid2", "raid3", "raidpet2" })
+    sortOutOfCombat()
 
-    assertEquals(position.raidpet2, position.raid2 + 1)
+    assertEquals(ungrouped.raidpet2:GetLeft(), ungrouped.raid2:GetLeft())
+    assert(ungrouped.raid2:GetLeft() > ungrouped.raid1target:GetLeft())
 end
 
-function M:test_combined_layout_keeps_pets_last_when_off()
-    setOption(false)
+function M:test_combined_layout_returns_to_the_normal_order_when_turned_off()
+    local units = { "raid1", "raid2", "raid3", "raid4", "raid5", "raid6", "raidpet2", "raidpet6" }
 
     forEachSorter(function(sort, name)
-        local units = combinedOrder(sort)
-        assertEquals({ units[1], units[2], units[3] }, { "raid1", "raid2", "raid3" }, name)
+        setOption(false)
+        combinedLayout(units)
+        sort()
+        local normal = positions()
+        assertAt(ungrouped.raidpet2, 100, -50, name)
+        assertAt(ungrouped.raidpet6, 100, -75, name)
+
+        setOption(true)
+        assertEquals(sort(), true, name)
+        assertAt(ungrouped.raidpet2, 0, -250, name)
+
+        setOption(false)
+        assertEquals(sort(), true, name)
+        assertEquals(positions(), normal, name)
     end)
 end
 
