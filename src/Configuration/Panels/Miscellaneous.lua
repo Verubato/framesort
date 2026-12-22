@@ -49,7 +49,7 @@ function M:Build(parent)
         },
         {
             Name = L["Keep pets in their group"],
-            Tooltip = L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."],
+            Tooltip = L["Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."],
             Enabled = function()
                 return addon.DB.Options.Sorting.Miscellaneous.KeepPetsInGroup
             end,

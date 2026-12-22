@@ -345,7 +345,7 @@ L["Various tweaks you can apply."] = "Различные настройки, к�
 L["Player top of role"] = "Игрок в начале роли"
 L["Places you at the top of your corresponding role (healer/tank/dps)."] = "Размещает вас в начале вашей соответствующей роли (лекарь/танк/DPS)."
 L["Keep pets in their group"] = "Держать питомцев в их группе"
-L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = "Экспериментальная функция. Показывает каждого питомца вместе с группой его владельца на рамках рейда Blizzard, а не в отдельном блоке после последней группы. Требуется метод сортировки \"Безопасный\"."
+L["Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = "Показывает каждого питомца вместе с группой его владельца на рамках рейда Blizzard, а не в отдельном блоке после последней группы. Требуется метод сортировки \"Безопасный\"."
 
 -- # Language screen #
 L["Language"] = "Язык"

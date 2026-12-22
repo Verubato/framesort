@@ -340,7 +340,7 @@ L["Various tweaks you can apply."] = "Vários ajustes que você pode aplicar."
 L["Player top of role"] = "Jogador no topo da função"
 L["Places you at the top of your corresponding role (healer/tank/dps)."] = "Coloca você no topo da sua função correspondente (curandeiro/tanque/DPS)."
 L["Keep pets in their group"] = "Manter os mascotes no grupo deles"
-L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = "Experimental. Mostra cada mascote com o grupo do seu dono nos quadros de raide da Blizzard, em vez de em um bloco separado após o último grupo. Requer o método de ordenação \"Seguro\"."
+L["Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = "Mostra cada mascote com o grupo do seu dono nos quadros de raide da Blizzard, em vez de em um bloco separado após o último grupo. Requer o método de ordenação \"Seguro\"."
 
 -- # Language screen #
 L["Language"] = "Idioma"
