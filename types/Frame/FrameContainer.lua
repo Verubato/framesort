@@ -6,6 +6,7 @@
 ---@field FramesOffset? fun(self: table): Offset? any offset to apply for frames within the container.
 ---@field GroupFramesOffset? fun(self: table): Offset? any offset to apply for frames within a group.
 ---@field SupportsSpacing boolean? whether frames should have spacing applied.
+---@field SupportsPetsInGroup boolean? whether pets can be shown with their owner's group.
 ---@field Spacing? fun(self: table): Spacing custom spacing to apply as an override.
 ---@field VisibleOnly boolean? whether or not to only sort visible frames.
 ---@field ExistsOnly boolean? whether or not to only show units that exist.

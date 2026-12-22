@@ -291,6 +291,7 @@ function M:Containers()
             LayoutType = fsFrame.LayoutType.Hard,
             VisibleOnly = true,
             SupportsSpacing = true,
+            SupportsPetsInGroup = true,
             InCombatSortingRequired = true,
             IsGrouped = function()
                 if capabilities.HasEditMode() then

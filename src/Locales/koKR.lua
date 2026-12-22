@@ -339,6 +339,8 @@ L["Miscellaneous"] = "기타"
 L["Various tweaks you can apply."] = "적용할 수 있는 다양한 조정입니다."
 L["Player top of role"] = "역할 상단에 플레이어 배치"
 L["Places you at the top of your corresponding role (healer/tank/dps)."] = "해당 역할(힐러/탱커/DPS)의 최상단에 플레이어를 배치합니다."
+L["Keep pets in their group"] = "소환수를 해당 파티에 유지"
+L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = "실험적 기능입니다. 블리자드 공격대 프레임에서 소환수를 마지막 파티 뒤의 별도 구역 대신 주인의 파티와 함께 표시합니다. \"보안\" 정렬 방식이 필요합니다."
 
 -- # Language screen #
 L["Language"] = "언어"

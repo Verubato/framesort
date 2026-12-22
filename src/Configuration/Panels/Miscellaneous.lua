@@ -47,10 +47,22 @@ function M:Build(parent)
                 fsRun:Run()
             end,
         },
+        {
+            Name = L["Keep pets in their group"],
+            Tooltip = L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."],
+            Enabled = function()
+                return addon.DB.Options.Sorting.Miscellaneous.KeepPetsInGroup
+            end,
+            OnChanged = function(enabled)
+                addon.DB.Options.Sorting.Miscellaneous.KeepPetsInGroup = enabled
+                fsConfig:NotifyChanged()
+                fsRun:Run()
+            end,
+        },
     }
 
-    local checkboxesPerLine = 4
-    local checkboxWidth = 150
+    local checkboxesPerLine = 2
+    local checkboxWidth = 300
     local start = verticalSpacing
     local yOffset = verticalSpacing * 5
     local xOffset = start

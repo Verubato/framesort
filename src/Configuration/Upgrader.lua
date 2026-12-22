@@ -714,6 +714,20 @@ function M:UpgradeToVersion29(options)
     return true
 end
 
+function M:UpgradeToVersion30(options)
+    if options.Version ~= 29 then
+        return false
+    end
+
+    if options.Sorting and options.Sorting.Miscellaneous then
+        options.Sorting.Miscellaneous.KeepPetsInGroup = false
+    end
+
+    options.Version = 30
+
+    return true
+end
+
 ---Upgrades saved variables database to the current version.
 function M:UpgradeDb(db)
     local options = db.Options

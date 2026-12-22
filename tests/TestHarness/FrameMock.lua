@@ -269,7 +269,15 @@ function M:GetPoint()
     return pos.Point, pos.RelativeTo, pos.RelativePoint, pos.XOffset, pos.YOffset
 end
 
+function M:GetNumPoints()
+    return self.State.Point.Point and 1 or 0
+end
+
 function M:SetPoint(point, relativeTo, relativePoint, xOffset, yOffset)
+    if relativeTo == "$parent" then
+        relativeTo = self.Parent
+    end
+
     local p = self.State.Point
 
     -- unlink from old relativeTo dependents
@@ -405,6 +413,12 @@ end
 
 function M:GetChildren()
     return unpack(self.State.Children)
+end
+
+function M:GetChildList(destination)
+    for _, child in ipairs(self.State.Children) do
+        destination[#destination + 1] = child
+    end
 end
 
 function M:FireEvent(event, ...)

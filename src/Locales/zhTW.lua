@@ -333,6 +333,8 @@ L["Miscellaneous"] = "雜項"
 L["Various tweaks you can apply."] = "你可以套用的各種調整。"
 L["Player top of role"] = "玩家置於角色頂端"
 L["Places you at the top of your corresponding role (healer/tank/dps)."] = "將你置於對應角色（治療/坦克/DPS）的最前位置。"
+L["Keep pets in their group"] = "將寵物保留在其小隊中"
+L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = "實驗性功能。在暴雪團隊框架中，將每個寵物與其主人的小隊一起顯示，而不是顯示在最後一個小隊之後的單獨區塊中。需要使用「安全」排序方式。"
 
 -- # Language screen #
 L["Language"] = "語言"

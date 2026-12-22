@@ -12,6 +12,7 @@ local fsConfig = addon.Configuration
 local fsEnumerable = addon.Collections.Enumerable
 local fsLog = addon.Logging.Log
 local fsFrame = addon.WoW.Frame
+local fsUnit = addon.WoW.Unit
 ---@class SecureInCombatSorter
 local M = {}
 addon.Modules.Sorting.Secure.InCombat = M
@@ -1449,6 +1450,373 @@ secureMethods["UngroupedOffset"] = [[
     return x, y
 ]]
 
+-- finds the pets in a set of frames and lists them by their owner's unit
+secureMethods["PetsByOwner"] = [[
+    local run = control or self
+    local framesVariable, destinationVariable, isPetVariable, blockHeight = ...
+    local playerUnit = self:GetAttribute("PlayerRaidUnit")
+    local petsByOwner = newtable()
+    local isPetByFrame = newtable()
+
+    for _, frame in ipairs(_G[framesVariable]) do
+        Frame = frame
+        local _, token = run:RunAttribute("GetUnit", "Frame")
+        Frame = nil
+
+        local owner = nil
+        local isPet = false
+
+        if token == "pet" then
+            owner = "player"
+            isPet = true
+        elseif token then
+            local prefix, index = strmatch(token, "^(%l+)pet(%d+)$")
+
+            if prefix then
+                owner = prefix .. index
+                isPet = true
+            else
+                owner = strmatch(token, "^%l+%d*$")
+            end
+        end
+
+        -- a vehicle swaps the units of the owner and pet frames, so only the size tells them apart
+        if owner and UnitHasVehicleUI(owner) then
+            isPet = frame:GetHeight() < (blockHeight - 1)
+        end
+
+        if isPet then
+            if owner == playerUnit then
+                owner = "player"
+            end
+
+            petsByOwner[owner] = petsByOwner[owner] or newtable()
+            petsByOwner[owner][#petsByOwner[owner] + 1] = frame
+            isPetByFrame[frame] = true
+        end
+    end
+
+    _G[destinationVariable] = petsByOwner
+    _G[isPetVariable] = isPetByFrame
+]]
+
+-- moves the pets of a frame out of the owner's list and on to the end of an array
+secureMethods["TakePets"] = [[
+    local run = control or self
+    local ownerVariable, petsByOwnerVariable, destinationVariable = ...
+    local petsByOwner = _G[petsByOwnerVariable]
+    local destination = _G[destinationVariable]
+    local unit = run:RunAttribute("GetUnit", ownerVariable)
+
+    if not unit then return end
+
+    if unit == "pet" or unit == self:GetAttribute("PlayerRaidUnit") then
+        unit = "player"
+    end
+
+    local pets = petsByOwner[unit]
+
+    if not pets then return end
+
+    for _, pet in ipairs(pets) do
+        destination[#destination + 1] = pet
+    end
+
+    petsByOwner[unit] = nil
+]]
+
+-- reorders an array of frames so that each pet directly follows its owner
+secureMethods["PlacePetsAfterOwners"] = [[
+    local run = control or self
+    local framesVariable = ...
+    local frames = _G[framesVariable]
+
+    run:RunAttribute("PetsByOwner", framesVariable, "OwnedPets", "IsOwnedPet", frames[1]:GetHeight())
+
+    OrderedFrames = newtable()
+
+    for _, frame in ipairs(frames) do
+        if not IsOwnedPet[frame] then
+            OrderedFrames[#OrderedFrames + 1] = frame
+
+            OwnerFrame = frame
+            run:RunAttribute("TakePets", "OwnerFrame", "OwnedPets", "OrderedFrames")
+            OwnerFrame = nil
+        end
+    end
+
+    local placed = newtable()
+
+    for _, frame in ipairs(OrderedFrames) do
+        placed[frame] = true
+    end
+
+    for _, frame in ipairs(frames) do
+        if not placed[frame] then
+            OrderedFrames[#OrderedFrames + 1] = frame
+        end
+    end
+
+    _G[framesVariable] = OrderedFrames
+
+    OrderedFrames = nil
+    OwnedPets = nil
+    IsOwnedPet = nil
+]]
+
+-- returns the left, top, right, and bottom edges of the area covered by a set of frames
+secureMethods["FramesBounds"] = [[
+    local framesVariable = ...
+    local left, top, right, bottom = nil, nil, nil, nil
+
+    for _, frame in ipairs(_G[framesVariable]) do
+        local frameLeft, frameBottom, width, height = frame:GetRect()
+
+        if frameLeft and frameBottom and width and height then
+            left = math.min(left or frameLeft, frameLeft)
+            top = math.max(top or (frameBottom + height), frameBottom + height)
+            right = math.max(right or (frameLeft + width), frameLeft + width)
+            bottom = math.min(bottom or frameBottom, frameBottom)
+        end
+    end
+
+    return left, top, right, bottom
+]]
+
+-- returns how far a group's pets will reach past the edge of the group frame
+secureMethods["PetsOverflow"] = [[
+    local run = control or self
+    local groupVariable, playersVariable, petsVariable, blockHeight, spacingVariable, isHorizontalLayout = ...
+    local spacing = _G[spacingVariable]
+    local pets = _G[petsVariable]
+    local groupLeft, groupBottom, groupWidth = _G[groupVariable]:GetRect()
+    local _, _, right, bottom = run:RunAttribute("FramesBounds", playersVariable)
+    local petWidth, petHeight = pets[1]:GetWidth(), pets[1]:GetHeight()
+
+    if not groupLeft or not right or petHeight <= 0 then
+        return 0
+    end
+
+    -- must match how HardArrange stacks small frames into blocks
+    local petsPerBlock = math.max(math.floor((blockHeight + 1) / petHeight), 1)
+    local blocks = math.ceil(#pets / petsPerBlock)
+
+    if isHorizontalLayout then
+        return math.max(right + blocks * (petWidth + spacing.Horizontal) - (groupLeft + groupWidth), 0)
+    end
+
+    return math.max(groupBottom - (bottom - blocks * (blockHeight + spacing.Vertical)), 0)
+]]
+
+-- spaces the groups apart and leaves room for the pets of one line before the next line starts
+-- must match ArrangeGroups in SecureNoCombat.lua
+secureMethods["ArrangeGroups"] = [[
+    local run = control or self
+    local groupsVariable, overflowVariable, spacingVariable, isHorizontalLayout = ...
+    local overflowByGroup = _G[overflowVariable]
+    local spacing = _G[spacingVariable]
+    local tolerance = 1
+    local slots = newtable()
+
+    for _, group in ipairs(_G[groupsVariable]) do
+        local left, bottom, width, height = group:GetRect()
+
+        if left and bottom and width and height then
+            local top = bottom + height
+            local slot = newtable()
+            slot.Group = group
+            slot.Line = isHorizontalLayout and left or -top
+            slot.LineSize = (isHorizontalLayout and width or height) + (overflowByGroup[group] or 0)
+            slot.Across = isHorizontalLayout and -top or left
+            slot.AcrossSize = isHorizontalLayout and height or width
+
+            local position = #slots + 1
+
+            while position > 1 do
+                local previous = slots[position - 1]
+                local lineDelta = slot.Line - previous.Line
+                local isBefore = lineDelta < -tolerance or (lineDelta <= tolerance and slot.Across < previous.Across)
+
+                if not isBefore then break end
+
+                slots[position] = previous
+                position = position - 1
+            end
+
+            slots[position] = slot
+        end
+    end
+
+    local lineSpacing = isHorizontalLayout and spacing.Horizontal or spacing.Vertical
+    local acrossSpacing = isHorizontalLayout and spacing.Vertical or spacing.Horizontal
+    local lineStart, lineEnd, acrossEnd = nil, nil, nil
+    local movedAny = false
+    local mult = 10 ^ DecimalSanity
+
+    for i, slot in ipairs(slots) do
+        local across = nil
+
+        if i == 1 or (slot.Line - slots[i - 1].Line) > tolerance then
+            lineStart = lineEnd and (lineEnd + lineSpacing) or slot.Line
+            lineEnd = lineStart
+            across = slot.Across
+        else
+            across = acrossEnd + acrossSpacing
+        end
+
+        lineEnd = math.max(lineEnd, lineStart + slot.LineSize)
+        acrossEnd = across + slot.AcrossSize
+
+        local lineDelta = lineStart - slot.Line
+        local acrossDelta = across - slot.Across
+
+        if math.floor(lineDelta * mult + 0.5) ~= 0 or math.floor(acrossDelta * mult + 0.5) ~= 0 then
+            local xDelta = isHorizontalLayout and lineDelta or acrossDelta
+            local yDelta = isHorizontalLayout and -acrossDelta or -lineDelta
+
+            Group = slot.Group
+            movedAny = run:RunAttribute("AdjustPointsOffset", "Group", xDelta, yDelta) or movedAny
+            Group = nil
+        end
+    end
+
+    return movedAny
+]]
+
+-- arranges the groups with each pet placed in its owner's group
+secureMethods["ArrangeGroupsWithPets"] = [[
+    local run = control or self
+    local containerVariable, groupsVariable, playersByGroupVariable, spacingVariable, blockHeight = ...
+    local container = _G[containerVariable]
+    local groups = _G[groupsVariable]
+    local playersByGroup = _G[playersByGroupVariable]
+    local spacing = _G[spacingVariable]
+    local isHorizontalLayout = container.IsHorizontalLayout == true
+
+    UngroupedChildren = newtable()
+    UngroupedFrames = newtable()
+    container.Frame:GetChildList(UngroupedChildren)
+    run:RunAttribute("ExtractUnitFrames", "UngroupedChildren", "UngroupedFrames", container.VisibleOnly)
+    run:RunAttribute("PetsByOwner", "UngroupedFrames", "OwnedPets", "IsOwnedPet", blockHeight)
+
+    GroupOverflow = newtable()
+    local petsByGroup = newtable()
+    local taken = newtable()
+    local anyTaken = false
+
+    for _, group in ipairs(groups) do
+        GroupPlayers = playersByGroup[group]
+
+        if GroupPlayers then
+            GroupPets = newtable()
+
+            for _, player in ipairs(GroupPlayers) do
+                OwnerFrame = player
+                run:RunAttribute("TakePets", "OwnerFrame", "OwnedPets", "GroupPets")
+                OwnerFrame = nil
+            end
+
+            if #GroupPets > 0 then
+                Group = group
+                GroupOverflow[group] = run:RunAttribute("PetsOverflow", "Group", "GroupPlayers", "GroupPets", blockHeight, spacingVariable, isHorizontalLayout)
+                Group = nil
+                petsByGroup[group] = GroupPets
+                anyTaken = true
+
+                for _, pet in ipairs(GroupPets) do
+                    taken[pet] = true
+                end
+            end
+        end
+    end
+
+    local sorted = run:RunAttribute("ArrangeGroups", groupsVariable, "GroupOverflow", spacingVariable, isHorizontalLayout)
+    local containerLeft, containerBottom, containerWidth, containerHeight = container.Frame:GetRect()
+
+    for _, group in ipairs(groups) do
+        GroupPets = petsByGroup[group]
+        GroupPlayers = playersByGroup[group]
+
+        if GroupPets and containerLeft and containerBottom and containerWidth and containerHeight then
+            local left, top, right, bottom = run:RunAttribute("FramesBounds", "GroupPlayers")
+
+            if left then
+                local containerTop = containerBottom + containerHeight
+
+                -- no FramesPerLine as wrapped pets would cover the next group
+                PetsContainer = newtable()
+                PetsContainer.Frame = container.Frame
+                PetsContainer.IsHorizontalLayout = isHorizontalLayout
+                PetsContainer.Offset = newtable()
+                PetsContainer.Offset.X = (isHorizontalLayout and (right + spacing.Horizontal) or left) - containerLeft
+                PetsContainer.Offset.Y = (isHorizontalLayout and top or (bottom - spacing.Vertical)) - containerTop
+
+                sorted = run:RunAttribute("HardArrange", "GroupPets", "PetsContainer", spacingVariable, blockHeight) or sorted
+                PetsContainer = nil
+            end
+        end
+    end
+
+    local isSpaced = spacing.Horizontal ~= 0 or spacing.Vertical ~= 0
+    local others = newtable()
+    RemainingFrames = newtable()
+
+    for _, frame in ipairs(UngroupedFrames) do
+        if not taken[frame] then
+            -- main tank and assist frames sit before the groups, and only a Blizzard layout would put them back there
+            if isSpaced or IsOwnedPet[frame] then
+                RemainingFrames[#RemainingFrames + 1] = frame
+            else
+                others[#others + 1] = frame
+            end
+        end
+    end
+
+    if #RemainingFrames > 0 and (isSpaced or anyTaken) then
+        local offsetX, offsetY = run:RunAttribute("UngroupedOffset", containerVariable, spacingVariable)
+        local startX, startY = offsetX, offsetY
+
+        for _, frame in ipairs(others) do
+            local left, bottom, width = frame:GetRect()
+
+            if left and bottom and width and containerLeft and containerBottom and containerHeight then
+                local frameRight = left + width - containerLeft
+                local frameBottom = bottom - (containerBottom + containerHeight)
+
+                -- must match OffsetPastFrames in SecureNoCombat.lua
+                if frameRight > startX + 1 and frameBottom < startY - 1 then
+                    if isHorizontalLayout then
+                        offsetY = math.min(offsetY, frameBottom)
+                    else
+                        offsetX = math.max(offsetX, frameRight)
+                    end
+                end
+            end
+        end
+
+        UngroupedContainer = newtable()
+        run:RunAttribute("CopyTable", containerVariable, "UngroupedContainer")
+
+        UngroupedContainer.Offset = newtable()
+        UngroupedContainer.Offset.X = offsetX
+        UngroupedContainer.Offset.Y = offsetY
+
+        sorted = run:RunAttribute("HardArrange", "RemainingFrames", "UngroupedContainer", spacingVariable, blockHeight) or sorted
+        UngroupedContainer = nil
+    end
+
+    UngroupedChildren = nil
+    UngroupedFrames = nil
+    RemainingFrames = nil
+    OwnedPets = nil
+    IsOwnedPet = nil
+    GroupOverflow = nil
+    GroupPlayers = nil
+    GroupPets = nil
+
+    return sorted
+]]
+
 secureMethods["TrySortContainerGroups"] = [[
     local run = control or self
     local containerVariable, providerVariable, destinationFramesVariable = ...
@@ -1474,11 +1842,14 @@ secureMethods["TrySortContainerGroups"] = [[
 
     local blockHeight = nil
     local sorted = false
+    local keepPets = container.SupportsPetsInGroup and self:GetAttribute("KeepPetsInGroup")
 
     Groups = nil
     if not run:RunAttribute("ExtractGroups", containerVariable, "Groups") then
         return false
     end
+
+    PlayersByGroup = newtable()
 
     for _, group in ipairs(Groups) do
         GroupContainer = newtable()
@@ -1504,16 +1875,33 @@ secureMethods["TrySortContainerGroups"] = [[
             end
         end
 
+        PlayersByGroup[group] = ContainerFrames
         ContainerFrames = nil
         GroupContainer = nil
     end
 
     if not container.SupportsSpacing then
+        PlayersByGroup = nil
         Groups = nil
         return sorted
     end
 
     local horizontalSpacing, verticalSpacing = run:RunAttribute("SpacingForContainer", container.Type)
+
+    if keepPets and blockHeight then
+        GroupSpacing = newtable()
+        GroupSpacing.Horizontal = horizontalSpacing or 0
+        GroupSpacing.Vertical = verticalSpacing or 0
+
+        sorted = run:RunAttribute("ArrangeGroupsWithPets", containerVariable, "Groups", "PlayersByGroup", "GroupSpacing", blockHeight) or sorted
+
+        PlayersByGroup = nil
+        GroupSpacing = nil
+        Groups = nil
+        return sorted
+    end
+
+    PlayersByGroup = nil
 
     if (not horizontalSpacing and not verticalSpacing) or ((horizontalSpacing or 0) == 0 and (verticalSpacing or 0) == 0) then
         Groups = nil
@@ -1653,6 +2041,10 @@ secureMethods["TrySortContainer"] = [=[
 
             self:SetAttribute("WarnedAboutUnsorted", true)
         end
+    end
+
+    if container.SupportsPetsInGroup and not container.IsGrouped and self:GetAttribute("KeepPetsInGroup") then
+        run:RunAttribute("PlacePetsAfterOwners", "SortedFrames")
     end
 
     local sorted = false
@@ -1827,6 +2219,7 @@ secureMethods["LoadProvider"] = [[
         container.Type = self:GetAttribute(prefix .. "Type")
         container.LayoutType = self:GetAttribute(prefix .. "LayoutType")
         container.SupportsSpacing = self:GetAttribute(prefix .. "SupportsSpacing")
+        container.SupportsPetsInGroup = self:GetAttribute(prefix .. "SupportsPetsInGroup")
         container.SpacingVertical = self:GetAttribute(prefix .. "SpacingVertical")
         container.SpacingHorizontal = self:GetAttribute(prefix .. "SpacingHorizontal")
         container.VisibleOnly = self:GetAttribute(prefix .. "VisibleOnly")
@@ -1988,6 +2381,23 @@ local function LoadSpacing()
     end
 end
 
+local function LoadPetOptions()
+    assert(manager)
+
+    manager:SetAttributeNoHandler("KeepPetsInGroup", addon.DB.Options.Sorting.Miscellaneous.KeepPetsInGroup)
+end
+
+-- the restricted environment can't compare units, so tell it which raid member is the player
+local function LoadPlayerRaidUnit()
+    assert(manager)
+
+    local playerUnit = fsEnumerable:From(fsUnit:FriendlyUnits()):First(function(unit)
+        return string.match(unit, "^raid%d+$") ~= nil and fsUnit:IsPlayer(unit)
+    end)
+
+    manager:SetAttributeNoHandler("PlayerRaidUnit", playerUnit)
+end
+
 ---@param provider FrameProvider
 local function LoadProvider(provider)
     assert(manager)
@@ -2019,6 +2429,7 @@ local function LoadProvider(provider)
         manager:SetAttributeNoHandler(containerPrefix .. "AnchorPoint", container.AnchorPoint)
         manager:SetAttributeNoHandler(containerPrefix .. "Anchor", container.Anchor)
         manager:SetAttributeNoHandler(containerPrefix .. "SupportsSpacing", container.SupportsSpacing)
+        manager:SetAttributeNoHandler(containerPrefix .. "SupportsPetsInGroup", container.SupportsPetsInGroup)
         manager:SetAttributeNoHandler(containerPrefix .. "IsGrouped", container.IsGrouped and container:IsGrouped())
         manager:SetAttributeNoHandler(containerPrefix .. "OffsetX", offset and offset.X)
         manager:SetAttributeNoHandler(containerPrefix .. "OffsetY", offset and offset.Y)
@@ -2167,6 +2578,7 @@ end
 local function OnCombatStarting()
     LoadSortMode()
     LoadUnits()
+    LoadPlayerRaidUnit()
     ResubscribeEvents()
     WatchVisibility()
     LoadInstanceType()
@@ -2182,6 +2594,7 @@ end
 local function OnConfigChanged()
     fsScheduler:RunWhenCombatEnds(function()
         LoadSpacing()
+        LoadPetOptions()
     end, "SecureSortConfigChanged")
 end
 
@@ -2394,6 +2807,7 @@ function M:Init()
 
     LoadSortMode()
     LoadSpacing()
+    LoadPetOptions()
 
     fsConfig:RegisterConfigurationChangedCallback(OnConfigChanged)
 

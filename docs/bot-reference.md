@@ -107,7 +107,8 @@ you mark, because Blizzard restricts `GetArenaOpponentSpec` (section 3.4).
 - Alphabetical: orders by character name.
 - Reverse: reverses the group ordering. Player positioning (Top/Middle/Bottom) is
   applied on top of the reversed order.
-- In every mode, players come before pets; pets are ordered by their owner's order.
+- In every mode, players come before pets; pets are ordered by their owner's order. The
+  experimental "Keep pets in their group" option (section 8.4) changes where pets are shown.
 
 Spec sorting depends on spec data that FrameSort queries from the server (roughly
 1-2 seconds per player), so right after joining a group the order can take a short
@@ -345,12 +346,17 @@ resolve arena unit nameplates there.
 
 ### 8.4 Miscellaneous
 
-Panel: FrameSort -> Miscellaneous. Currently one checkbox:
+Panel: FrameSort -> Miscellaneous. Two checkboxes:
 
 - "Player top of role" (default off): "Places you at the top of your corresponding
   role (healer/tank/dps)." Only meaningful with Spec/Role sorting; within your role
   block you are placed first. This is independent of the per-area Player position
   setting.
+- "Keep pets in their group" (default off, experimental): shows each pet with its owner's
+  group on Blizzard raid frames instead of in a separate block after the last group.
+  With separate groups a pet goes after its group's players. With combined groups it
+  goes straight after its owner. Needs the Secure sorting method and sorting enabled
+  for the area you are in. Party, arena, and other addons' frames are not affected.
 
 ### 8.5 Health Check
 

@@ -338,6 +338,8 @@ L["Miscellaneous"] = "Verschiedenes"
 L["Various tweaks you can apply."] = "Verschiedene Anpassungen, die du vornehmen kannst."
 L["Player top of role"] = "Spieler an oberster Position der Rolle"
 L["Places you at the top of your corresponding role (healer/tank/dps)."] = "Platziert dich an die oberste Position deiner entsprechenden Rolle (Heiler/Tank/DPS)."
+L["Keep pets in their group"] = "Haustiere in ihrer Gruppe behalten"
+L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = "Experimentell. Zeigt jedes Haustier in den Blizzard-Schlachtzugsframes bei der Gruppe seines Besitzers an, statt in einem separaten Block nach der letzten Gruppe. Benötigt die Sortiermethode \"Sicher\"."
 
 -- # Language screen #
 L["Language"] = "Sprache"

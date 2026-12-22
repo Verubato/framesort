@@ -335,6 +335,8 @@ L["Miscellaneous"] = nil
 L["Various tweaks you can apply."] = nil
 L["Player top of role"] = nil
 L["Places you at the top of your corresponding role (healer/tank/dps)."] = nil
+L["Keep pets in their group"] = nil
+L["Experimental. Shows each pet with its owner's group on Blizzard raid frames, instead of in a separate block after the last group. Needs the Secure sorting method."] = nil
 
 -- # Language screen #
 L["Language"] = nil

@@ -14,6 +14,9 @@ local wowEx = addon.WoW.WowEx
 local M = {}
 addon.Modules.Sorting.Secure.NoCombat = M
 
+-- containers whose pets were moved, so that turning the option off can put them back
+local containersToRestore = {}
+
 local function SafeAdjustPointsOffset(frame, xDelta, yDelta)
     xDelta = xDelta or 0
     yDelta = yDelta or 0
@@ -695,6 +698,297 @@ local function UngroupedOffset(container, spacing)
 end
 
 ---@param container FrameContainer
+---@return boolean
+local function KeepsPetsInGroup(container)
+    return (container.SupportsPetsInGroup and addon.DB.Options.Sorting.Miscellaneous.KeepPetsInGroup) or false
+end
+
+---Returns true once if pets were moved and the option has since been turned off.
+---@param container FrameContainer
+---@return boolean
+local function TakeRestore(container)
+    if KeepsPetsInGroup(container) or not containersToRestore[container.Frame] then
+        return false
+    end
+
+    containersToRestore[container.Frame] = nil
+
+    return true
+end
+
+---Returns a key that matches a pet to its owner even when one frame says "player" and the other says "raid5".
+---@param unit string
+---@return string
+local function OwnerKey(unit)
+    return fsUnit:IsPlayer(unit) and "player" or unit
+end
+
+---@param frames table[]
+---@return table<string, table[]> petsByOwner
+---@return table<table, boolean> isPet
+local function PetsByOwner(frames)
+    local petsByOwner = {}
+    local isPet = {}
+
+    for _, frame in ipairs(frames) do
+        local unit = fsFrame:GetFrameUnit(frame)
+
+        if unit and fsUnit:IsPet(unit) then
+            local owner = OwnerKey(fsUnit:PetOwner(unit))
+
+            petsByOwner[owner] = petsByOwner[owner] or {}
+            table.insert(petsByOwner[owner], frame)
+            isPet[frame] = true
+        end
+    end
+
+    return petsByOwner, isPet
+end
+
+---Removes and returns the pets that belong to a frame.
+---@param petsByOwner table<string, table[]>
+---@param ownerFrame table
+---@return table[]
+local function TakePets(petsByOwner, ownerFrame)
+    local unit = fsFrame:GetFrameUnit(ownerFrame)
+
+    -- a tank's target can be the player, but its frame doesn't own the player's pet
+    if not unit or fsUnit:IsRaidTarget(unit) then
+        return {}
+    end
+
+    local owner = OwnerKey(unit)
+    local pets = petsByOwner[owner] or {}
+    petsByOwner[owner] = nil
+
+    return pets
+end
+
+---Returns the frames reordered so that each pet directly follows its owner.
+---@param frames table[]
+---@return table[]
+local function PlacePetsAfterOwners(frames)
+    local petsByOwner, isPet = PetsByOwner(frames)
+    local ordered = {}
+    local placed = {}
+
+    local function add(frame)
+        ordered[#ordered + 1] = frame
+        placed[frame] = true
+    end
+
+    for _, frame in ipairs(frames) do
+        if not isPet[frame] then
+            add(frame)
+
+            for _, pet in ipairs(TakePets(petsByOwner, frame)) do
+                add(pet)
+            end
+        end
+    end
+
+    for _, frame in ipairs(frames) do
+        if not placed[frame] then
+            add(frame)
+        end
+    end
+
+    return ordered
+end
+
+---Returns the area covered by a set of frames.
+---@param frames table[]
+---@return number? left, number? top, number? right, number? bottom
+local function FramesBounds(frames)
+    local left, top, right, bottom
+
+    for _, frame in ipairs(frames) do
+        local frameLeft, frameBottom, width, height = frame:GetRect()
+
+        if frameLeft and frameBottom and width and height then
+            left = math.min(left or frameLeft, frameLeft)
+            top = math.max(top or (frameBottom + height), frameBottom + height)
+            right = math.max(right or (frameLeft + width), frameLeft + width)
+            bottom = math.min(bottom or frameBottom, frameBottom)
+        end
+    end
+
+    return left, top, right, bottom
+end
+
+---Returns how far a group's pets will reach past the edge of the group frame.
+---@param group table
+---@param players table[]
+---@param pets table[]
+---@param blockHeight number
+---@param spacing Spacing
+---@param isHorizontalLayout boolean
+---@return number
+local function PetsOverflow(group, players, pets, blockHeight, spacing, isHorizontalLayout)
+    local groupLeft, groupBottom, groupWidth = group:GetRect()
+    local _, _, right, bottom = FramesBounds(players)
+    local petWidth, petHeight = pets[1]:GetWidth(), pets[1]:GetHeight()
+
+    if not groupLeft or not right or petHeight <= 0 then
+        return 0
+    end
+
+    -- must match how HardArrange stacks small frames into blocks
+    local petsPerBlock = math.max(math.floor((blockHeight + 1) / petHeight), 1)
+    local blocks = math.ceil(#pets / petsPerBlock)
+
+    if isHorizontalLayout then
+        return math.max(right + blocks * (petWidth + spacing.Horizontal) - (groupLeft + groupWidth), 0)
+    end
+
+    return math.max(groupBottom - (bottom - blocks * (blockHeight + spacing.Vertical)), 0)
+end
+
+---Spaces the groups apart and leaves room for the pets of one line before the next line starts.
+---Every position is worked out from the first line, so repeated runs end up in the same place.
+---@param groups table[]
+---@param overflowByGroup table<table, number>
+---@param spacing Spacing
+---@param isHorizontalLayout boolean
+---@return boolean movedAny
+local function ArrangeGroups(groups, overflowByGroup, spacing, isHorizontalLayout)
+    local slots = {}
+
+    for _, group in ipairs(groups) do
+        local left, bottom, width, height = group:GetRect()
+
+        if left and bottom and width and height then
+            local top = bottom + height
+            local overflow = overflowByGroup[group] or 0
+
+            slots[#slots + 1] = {
+                Group = group,
+                Line = isHorizontalLayout and left or -top,
+                LineSize = (isHorizontalLayout and width or height) + overflow,
+                Across = isHorizontalLayout and -top or left,
+                AcrossSize = isHorizontalLayout and height or width,
+            }
+        end
+    end
+
+    -- positions on the same line can differ by a rounding error
+    local tolerance = 1
+
+    table.sort(slots, function(a, b)
+        if math.abs(a.Line - b.Line) > tolerance then
+            return a.Line < b.Line
+        end
+
+        return a.Across < b.Across
+    end)
+
+    local lineSpacing = isHorizontalLayout and spacing.Horizontal or spacing.Vertical
+    local acrossSpacing = isHorizontalLayout and spacing.Vertical or spacing.Horizontal
+    local lineStart, lineEnd, acrossEnd
+    local movedAny = false
+
+    for i, slot in ipairs(slots) do
+        local across
+
+        if i == 1 or math.abs(slot.Line - slots[i - 1].Line) > tolerance then
+            lineStart = lineEnd and (lineEnd + lineSpacing) or slot.Line
+            lineEnd = lineStart
+            across = slot.Across
+        else
+            across = acrossEnd + acrossSpacing
+        end
+
+        lineEnd = math.max(lineEnd, lineStart + slot.LineSize)
+        acrossEnd = across + slot.AcrossSize
+
+        local lineDelta = lineStart - slot.Line
+        local acrossDelta = across - slot.Across
+
+        -- ignore noise in point differences
+        if fsMath:Round(lineDelta, fsCompare.DecimalSanity) ~= 0 or fsMath:Round(acrossDelta, fsCompare.DecimalSanity) ~= 0 then
+            local xDelta = isHorizontalLayout and lineDelta or acrossDelta
+            local yDelta = isHorizontalLayout and -acrossDelta or -lineDelta
+
+            movedAny = SafeAdjustPointsOffset(slot.Group, xDelta, yDelta) or movedAny
+        end
+    end
+
+    return movedAny
+end
+
+---Places a group's pets after its players.
+---@param container FrameContainer
+---@param players table[]
+---@param pets table[]
+---@param blockHeight number
+---@param spacing Spacing
+---@param isHorizontalLayout boolean
+---@return boolean sorted
+local function ArrangeGroupPets(container, players, pets, blockHeight, spacing, isHorizontalLayout)
+    local left, top, right, bottom = FramesBounds(players)
+    local containerLeft, containerTop = container.Frame:GetLeft(), container.Frame:GetTop()
+
+    if not left or not containerLeft or not containerTop then
+        return false
+    end
+
+    ---@type FrameContainer
+    local petsContainer = {
+        -- pets are children of the raid container, so in combat they can only be anchored to it
+        Frame = container.Frame,
+        Type = container.Type,
+        LayoutType = container.LayoutType,
+        -- no FramesPerLine as wrapped pets would cover the next group
+        IsHorizontalLayout = function()
+            return isHorizontalLayout
+        end,
+    }
+
+    local offset = {
+        X = (isHorizontalLayout and (right + spacing.Horizontal) or left) - containerLeft,
+        Y = (isHorizontalLayout and top or (bottom - spacing.Vertical)) - containerTop,
+    }
+
+    return HardArrange(petsContainer, pets, spacing, offset, blockHeight)
+end
+
+---Moves an offset past any frames that pets laid out from it could cover.
+---@param container FrameContainer
+---@param offset Offset
+---@param frames table[] the frames that are staying where they are
+---@param isHorizontalLayout boolean
+---@return Offset
+local function OffsetPastFrames(container, offset, frames, isHorizontalLayout)
+    local containerLeft, containerTop = container.Frame:GetLeft(), container.Frame:GetTop()
+
+    if not containerLeft or not containerTop then
+        return offset
+    end
+
+    local x, y = offset.X, offset.Y
+
+    for _, frame in ipairs(frames) do
+        local left, bottom, width = frame:GetRect()
+
+        if left and bottom and width then
+            local frameRight = left + width - containerLeft
+            local frameBottom = bottom - containerTop
+
+            -- pets only extend right and down, and touching edges can differ by a rounding error
+            if frameRight > offset.X + 1 and frameBottom < offset.Y - 1 then
+                if isHorizontalLayout then
+                    y = math.min(y, frameBottom)
+                else
+                    x = math.max(x, frameRight)
+                end
+            end
+        end
+    end
+
+    return { X = x, Y = y }
+end
+
+---@param container FrameContainer
 ---@param sorted boolean
 local function RunPostSort(container, sorted)
     if not container.PostSort then
@@ -713,6 +1007,9 @@ end
 ---@param container FrameContainer
 ---@return boolean sorted, table[] frames the sorted frames
 local function TrySortContainer(container)
+    -- this lays out every frame including the pets, so there is nothing left to put back
+    TakeRestore(container)
+
     if container.LayoutType == fsFrame.LayoutType.NameList then
         return SetNameList(container), {}
     end
@@ -762,6 +1059,10 @@ local function TrySortContainer(container)
 
     SortFramesByUnits(frames, units)
 
+    if KeepsPetsInGroup(container) then
+        frames = PlacePetsAfterOwners(frames)
+    end
+
     local spacing = nil
 
     if container.Spacing then
@@ -793,10 +1094,82 @@ local function TrySortContainer(container)
     return sorted, frames
 end
 
+---Arranges the groups with each pet placed in its owner's group.
+---@param container FrameContainer
+---@param groups table[]
+---@param playersByGroup table<table, table[]>
+---@param blockHeight number
+---@param spacing Spacing
+---@param isHorizontalLayout boolean
+---@return boolean sorted
+local function ArrangeGroupsWithPets(container, groups, playersByGroup, blockHeight, spacing, isHorizontalLayout)
+    local keepPets = KeepsPetsInGroup(container)
+    local ungrouped = fsFrame:ExtractUnitFrames(container.Frame, true, container.VisibleOnly, container.ExistsOnly)
+    local petsByOwner = keepPets and PetsByOwner(ungrouped) or {}
+    local petsByGroup = {}
+    local overflowByGroup = {}
+    local taken = {}
+
+    for _, group in ipairs(groups) do
+        local pets = {}
+
+        for _, player in ipairs(playersByGroup[group]) do
+            for _, pet in ipairs(TakePets(petsByOwner, player)) do
+                pets[#pets + 1] = pet
+                taken[pet] = true
+            end
+        end
+
+        if #pets > 0 then
+            petsByGroup[group] = pets
+            overflowByGroup[group] = PetsOverflow(group, playersByGroup[group], pets, blockHeight, spacing, isHorizontalLayout)
+        end
+    end
+
+    local sorted = ArrangeGroups(groups, overflowByGroup, spacing, isHorizontalLayout)
+
+    for _, group in ipairs(groups) do
+        if petsByGroup[group] then
+            sorted = ArrangeGroupPets(container, playersByGroup[group], petsByGroup[group], blockHeight, spacing, isHorizontalLayout) or sorted
+        end
+    end
+
+    local remaining = {}
+    local remainingPets = {}
+    local others = {}
+
+    for _, frame in ipairs(ungrouped) do
+        if not taken[frame] then
+            local destination = fsUnit:IsPet(fsFrame:GetFrameUnit(frame)) and remainingPets or others
+
+            remaining[#remaining + 1] = frame
+            destination[#destination + 1] = frame
+        end
+    end
+
+    local anyTaken = next(taken) ~= nil
+
+    if spacing.Horizontal ~= 0 or spacing.Vertical ~= 0 then
+        sorted = HardArrange(container, remaining, spacing, UngroupedOffset(container, spacing), blockHeight) or sorted
+    elseif anyTaken or not keepPets then
+        -- main tank and assist frames sit before the groups, and only a Blizzard layout would put them back there
+        local offset = OffsetPastFrames(container, UngroupedOffset(container, spacing), others, isHorizontalLayout)
+
+        sorted = HardArrange(container, remainingPets, spacing, offset, blockHeight) or sorted
+    end
+
+    if anyTaken then
+        containersToRestore[container.Frame] = true
+    end
+
+    return sorted
+end
+
 ---@param container FrameContainer
 ---@return boolean
 local function TrySortContainerGroups(container)
     local sorted = false
+    local arrangePets = TakeRestore(container) or KeepsPetsInGroup(container)
     local groups = fsFrame:ExtractGroups(container.Frame, container.VisibleOnly) or {}
 
     if #groups == 0 then
@@ -805,6 +1178,7 @@ local function TrySortContainerGroups(container)
 
     local isHorizontalLayout = container.IsHorizontalLayout and container:IsHorizontalLayout() or false
     local blockHeight = nil
+    local playersByGroup = {}
 
     for _, group in ipairs(groups) do
         ---@type FrameContainer
@@ -826,6 +1200,7 @@ local function TrySortContainerGroups(container)
         }
 
         local containerSorted, frames = TrySortContainer(groupContainer)
+        playersByGroup[group] = frames
 
         -- calculate the block height of the player frames to use later for ungrouped frames
         if not blockHeight and frames and #frames > 0 then
@@ -853,6 +1228,10 @@ local function TrySortContainerGroups(container)
         spacing = config.Raid
     elseif container.Type == fsFrame.ContainerType.EnemyArena then
         spacing = config.EnemyArena
+    end
+
+    if spacing and blockHeight and arrangePets then
+        return ArrangeGroupsWithPets(container, groups, playersByGroup, blockHeight, spacing, isHorizontalLayout) or sorted
     end
 
     if not spacing or (spacing.Horizontal == 0 and spacing.Vertical == 0) then
@@ -981,6 +1360,8 @@ function M:TrySort(provider)
 
                 if not container.Frame:IsVisible() then
                     fsLog:Debug("Container %s is not visible so not sorting it.", container.Frame:GetName() or "nil")
+                    -- Blizzard lays the frames out again when they are next shown
+                    TakeRestore(container)
                     return false
                 end
 

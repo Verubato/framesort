@@ -17,7 +17,7 @@ fsConfig.DbDefaults = {
 
     ---@class Options
     Options = {
-        Version = 29,
+        Version = 30,
         Locale = "",
         Sorting = {
             Ordering = {
@@ -74,6 +74,7 @@ fsConfig.DbDefaults = {
             },
             Miscellaneous = {
                 PlayerRoleSort = fsConfig.PlayerSortMode.None,
+                KeepPetsInGroup = false,
             },
         },
         Logging = {

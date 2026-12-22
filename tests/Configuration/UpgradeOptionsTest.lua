@@ -2537,6 +2537,27 @@ function M:test_upgrade_options_version29_rejects_the_wrong_version()
     assertEquals(upgrader:UpgradeToVersion29(options), false)
 end
 
+function M:test_upgrade_options_version30_leaves_pets_separate()
+    local options = {
+        Sorting = { Miscellaneous = { PlayerRoleSort = "Top" } },
+        Version = 29,
+    }
+
+    local success = upgrader:UpgradeToVersion30(options)
+
+    assertEquals(success, true)
+    assertEquals(options.Sorting.Miscellaneous, { PlayerRoleSort = "Top", KeepPetsInGroup = false })
+    assertEquals(options.Version, 30)
+end
+
+function M:test_upgrade_options_version30_rejects_the_wrong_version()
+    local options = {
+        Version = 28,
+    }
+
+    assertEquals(upgrader:UpgradeToVersion30(options), false)
+end
+
 function M:test_upgrade_options_version1_to_latest()
     local options = {
         PlayerSortMode = "Top",
@@ -2603,6 +2624,7 @@ function M:test_upgrade_options_version1_to_latest()
             },
             Miscellaneous = {
                 PlayerRoleSort = "None",
+                KeepPetsInGroup = false,
             },
         },
         AutoLeader = {
@@ -2636,7 +2658,7 @@ function M:test_upgrade_options_version1_to_latest()
             SpecPickerEnabled = false,
             AutoCloseEnabled = false,
         },
-        Version = 29,
+        Version = 30,
     }
 
     local db = {
