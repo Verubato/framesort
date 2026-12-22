@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.22.0
+
+New option to keep pets in their group on Blizzard raid frames, instead of in a separate block after the last group. Turn it on from the Miscellaneous panel. It needs the Secure sorting method.
+
+* With separate groups, pets go after the players in their owner's group.
+* With combined groups, pets go at the end of their owner's column or row.
+
+This is new, so please let us know if pets end up in the wrong place, especially in combat.
+
 ## 7.21.0
 
 * New option to close the enemy roles window once every enemy has a role.
